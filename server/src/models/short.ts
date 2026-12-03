@@ -2,6 +2,13 @@ import mongoose, { Document, ObjectId } from "mongoose";
 import { nanoid } from "nanoid";
 import bcrypt from "bcrypt";
 
+interface RoutingRule {
+  type: "device" | "country" | "ab_split" | "default";
+  condition?: string; // e.g. "mobile", "US", or percentage "50"
+  destination: string;
+  weight?: number; // for A/B
+}
+
 interface IShort extends Document {
   longUrl: string;
   short: string;
@@ -16,6 +23,7 @@ interface IShort extends Document {
   maxClicks?: number;
   tags: string[];
   campaign?: string;
+  domain?: string; // custom domain this short belongs to
   utm: {
     source?: string;
     medium?: string;
@@ -23,9 +31,17 @@ interface IShort extends Document {
     term?: string;
     content?: string;
   };
+  routingRules: RoutingRule[];
   createdAt: Date;
   updatedAt: Date;
 }
+
+const RoutingRuleSchema = new mongoose.Schema({
+  type: { type: String, enum: ["device", "country", "ab_split", "default"], required: true },
+  condition: { type: String },
+  destination: { type: String, required: true },
+  weight: { type: Number },
+}, { _id: false });
 
 const ShortSchema = new mongoose.Schema<IShort>(
   {
@@ -43,6 +59,7 @@ const ShortSchema = new mongoose.Schema<IShort>(
     maxClicks: { type: Number },
     tags: [{ type: String }],
     campaign: { type: String },
+    domain: { type: String },
     utm: {
       source: { type: String },
       medium: { type: String },
@@ -50,6 +67,7 @@ const ShortSchema = new mongoose.Schema<IShort>(
       term: { type: String },
       content: { type: String },
     },
+    routingRules: [RoutingRuleSchema],
     totalClicks: { type: Number, default: 0 },
     lastClick: { type: Date },
   },
@@ -58,7 +76,6 @@ const ShortSchema = new mongoose.Schema<IShort>(
   }
 );
 
-// Indexes for performance
 ShortSchema.index({ short: 1 }, { unique: true });
 ShortSchema.index({ user: 1 });
 ShortSchema.index({ guest: 1 });
@@ -67,6 +84,7 @@ ShortSchema.index({ user: 1, totalClicks: -1 });
 ShortSchema.index({ user: 1, longUrl: 1 });
 ShortSchema.index({ tags: 1 });
 ShortSchema.index({ campaign: 1 });
+ShortSchema.index({ domain: 1, short: 1 });
 
 ShortSchema.pre("save", async function (next) {
   if (!this.short) {

@@ -7,6 +7,7 @@ import Short from "../models/short";
 import User from "../models/user";
 import Page from "../models/page";
 import Click from "../models/clicks";
+import Domain from "../models/domain";
 import stripe from "../config/stripe";
 
 const appendUtm = (longUrl: string, utm?: any): string => {
@@ -24,13 +25,34 @@ const appendUtm = (longUrl: string, utm?: any): string => {
   }
 };
 
+const resolveDestination = (url: any, req: Request): string => {
+  if (!url.routingRules || url.routingRules.length === 0) return url.longUrl;
+
+  const userAgent = req.headers["user-agent"] || "";
+  const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(userAgent);
+  const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.socket.remoteAddress || "";
+  const geo = geoip.lookup(ip);
+  const country = geo?.country || "";
+
+  for (const rule of url.routingRules) {
+    if (rule.type === "device" && rule.condition === "mobile" && isMobile) return rule.destination;
+    if (rule.type === "device" && rule.condition === "desktop" && !isMobile) return rule.destination;
+    if (rule.type === "country" && rule.condition === country) return rule.destination;
+    if (rule.type === "ab_split" && rule.weight) {
+      // Simple random split (in production use sticky hashing)
+      if (Math.random() * 100 < rule.weight) return rule.destination;
+    }
+  }
+
+  const defaultRule = url.routingRules.find((r: any) => r.type === "default");
+  return defaultRule?.destination || url.longUrl;
+};
+
 const create = async (req: any, res: Response) => {
   try {
-    const { longUrl, backhalf, password, expired_in, maxClicks, tags, campaign, utm } = req.body;
+    const { longUrl, backhalf, password, expired_in, maxClicks, tags, campaign, utm, domain, routingRules } = req.body;
 
-    if (!longUrl) {
-      return res.status(StatusCodes.BAD_REQUEST).json({ message: "Enter a long URL" });
-    }
+    if (!longUrl) return res.status(StatusCodes.BAD_REQUEST).json({ message: "Enter a long URL" });
 
     const finalLongUrl = appendUtm(longUrl, utm);
 
@@ -47,6 +69,8 @@ const create = async (req: any, res: Response) => {
         tags: tags || [],
         campaign,
         utm: utm || {},
+        domain,
+        routingRules: routingRules || [],
       };
       if (backhalf) createData.short = backhalf;
       if (password) createData.password = password;
@@ -74,6 +98,7 @@ const create = async (req: any, res: Response) => {
         tags: tags || [],
         campaign,
         utm: utm || {},
+        routingRules: routingRules || [],
       };
       if (backhalf) createData.short = backhalf;
       if (password) createData.password = password;
@@ -108,9 +133,7 @@ const bulkCreate = async (req: any, res: Response) => {
 
     for (const item of urls) {
       try {
-        const mockReq = { ...req, body: item };
-        // Simplified creation logic reused conceptually; in practice call create internals or duplicate
-        const { longUrl, backhalf, password, expired_in, maxClicks, tags, campaign, utm } = item;
+        const { longUrl, backhalf, password, expired_in, maxClicks, tags, campaign, utm, domain, routingRules } = item;
         if (!longUrl) {
           errors.push({ item, error: "Missing longUrl" });
           continue;
@@ -125,6 +148,8 @@ const bulkCreate = async (req: any, res: Response) => {
             tags: tags || [],
             campaign,
             utm: utm || {},
+            domain,
+            routingRules: routingRules || [],
           };
           if (backhalf) createData.short = backhalf;
           if (password) createData.password = password;
@@ -132,7 +157,6 @@ const bulkCreate = async (req: any, res: Response) => {
           if (maxClicks) createData.maxClicks = maxClicks;
           shortDoc = await Short.create(createData);
         } else {
-          // Guest handling similar
           const guestUrls = await Short.countDocuments({ guest: req.guest.client_id });
           if (guestUrls >= 5) {
             errors.push({ item, error: "Guest limit reached" });
@@ -145,6 +169,7 @@ const bulkCreate = async (req: any, res: Response) => {
             tags: tags || [],
             campaign,
             utm: utm || {},
+            routingRules: routingRules || [],
           };
           if (backhalf) createData.short = backhalf;
           if (password) createData.password = password;
@@ -201,7 +226,7 @@ const getUrls = async (req: any, res: Response) => {
 };
 
 const editUrl = async (req: Request, res: Response) => {
-  const { id, longUrl, short: newShort, isShareable, password, expired_in, maxClicks, tags, campaign, utm } = req.body;
+  const { id, longUrl, short: newShort, isShareable, password, expired_in, maxClicks, tags, campaign, utm, domain, routingRules } = req.body;
 
   const url = await Short.findById(id);
   if (!url) return res.status(StatusCodes.BAD_REQUEST).json({ message: "Link does not exist" });
@@ -215,6 +240,8 @@ const editUrl = async (req: Request, res: Response) => {
   if (tags !== undefined) update.$set.tags = tags;
   if (campaign !== undefined) update.$set.campaign = campaign;
   if (utm !== undefined) update.$set.utm = utm;
+  if (domain !== undefined) update.$set.domain = domain;
+  if (routingRules !== undefined) update.$set.routingRules = routingRules;
 
   if (password === null || password === "") {
     update.$unset = { password: "" };
@@ -234,16 +261,26 @@ const editUrl = async (req: Request, res: Response) => {
 const visitUrl = async (req: Request, res: Response) => {
   const shortUrl = req.params.short;
   const providedPassword = req.query.password as string | undefined;
+  const host = (req.headers.host || "").split(":")[0].toLowerCase();
 
-  const url = await Short.findOne({ short: shortUrl });
+  // Support custom domain lookup
+  let url;
+  if (host && !host.includes("localhost") && !host.includes("127.0.0.1")) {
+    const domainDoc = await Domain.findOne({ domain: host, verified: true });
+    if (domainDoc) {
+      url = await Short.findOne({ short: shortUrl, domain: host });
+    }
+  }
+  if (!url) {
+    url = await Short.findOne({ short: shortUrl });
+  }
+
   if (!url) return res.sendStatus(StatusCodes.BAD_REQUEST);
 
-  // Expiration check
   if (url.expired_in && new Date() > url.expired_in) {
     return res.status(StatusCodes.GONE).send("This link has expired");
   }
 
-  // Click cap check
   if (url.maxClicks && url.totalClicks >= url.maxClicks) {
     return res.status(StatusCodes.GONE).send("This link has reached its click limit");
   }
@@ -253,6 +290,8 @@ const visitUrl = async (req: Request, res: Response) => {
     const isCorrect = await bcrypt.compare(providedPassword, url.password);
     if (!isCorrect) return res.status(StatusCodes.FORBIDDEN).send("Incorrect password");
   }
+
+  const destination = resolveDestination(url, req);
 
   const userAgent = req.headers["user-agent"] || "";
   const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(userAgent);
@@ -283,10 +322,10 @@ const visitUrl = async (req: Request, res: Response) => {
         metadata: clickMetadata,
       }),
     ]);
-    return res.redirect(url.longUrl);
+    return res.redirect(destination);
   } catch (error) {
     console.error("Visit tracking error:", error);
-    return res.redirect(url.longUrl);
+    return res.redirect(destination);
   }
 };
 
