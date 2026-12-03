@@ -4,9 +4,21 @@ import bcrypt from "bcrypt";
 
 interface RoutingRule {
   type: "device" | "country" | "ab_split" | "default";
-  condition?: string; // e.g. "mobile", "US", or percentage "50"
+  condition?: string;
   destination: string;
-  weight?: number; // for A/B
+  weight?: number;
+}
+
+interface DeepLink {
+  ios?: string;
+  android?: string;
+  fallback?: string;
+}
+
+interface SocialPreview {
+  title?: string;
+  description?: string;
+  image?: string;
 }
 
 interface IShort extends Document {
@@ -23,7 +35,7 @@ interface IShort extends Document {
   maxClicks?: number;
   tags: string[];
   campaign?: string;
-  domain?: string; // custom domain this short belongs to
+  domain?: string;
   utm: {
     source?: string;
     medium?: string;
@@ -32,6 +44,9 @@ interface IShort extends Document {
     content?: string;
   };
   routingRules: RoutingRule[];
+  deepLink?: DeepLink;
+  socialPreview?: SocialPreview;
+  analyticsRetentionDays?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -68,6 +83,17 @@ const ShortSchema = new mongoose.Schema<IShort>(
       content: { type: String },
     },
     routingRules: [RoutingRuleSchema],
+    deepLink: {
+      ios: { type: String },
+      android: { type: String },
+      fallback: { type: String },
+    },
+    socialPreview: {
+      title: { type: String },
+      description: { type: String },
+      image: { type: String },
+    },
+    analyticsRetentionDays: { type: Number, default: 90 },
     totalClicks: { type: Number, default: 0 },
     lastClick: { type: Date },
   },

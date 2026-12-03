@@ -9,6 +9,11 @@ import Page from "../models/page";
 import Click from "../models/clicks";
 import Domain from "../models/domain";
 import stripe from "../config/stripe";
+import { fireWebhooks } from "../lib/webhook";
+
+const BOT_PATTERNS = /bot|crawler|spider|crawling|facebookexternalhit|twitterbot|linkedinbot|whatsapp|slackbot|telegrambot|discordbot|applebot|googlebot|bingbot|yandexbot|baiduspider|duckduckbot|semrushbot|ahrefsbot|mj12bot|dotbot|petalbot|bytespider/i;
+
+const isBot = (ua: string) => BOT_PATTERNS.test(ua);
 
 const appendUtm = (longUrl: string, utm?: any): string => {
   if (!utm || Object.keys(utm).length === 0) return longUrl;
@@ -26,6 +31,14 @@ const appendUtm = (longUrl: string, utm?: any): string => {
 };
 
 const resolveDestination = (url: any, req: Request): string => {
+  // Deep link handling
+  if (url.deepLink) {
+    const ua = req.headers["user-agent"] || "";
+    if (/iPhone|iPad|iPod/i.test(ua) && url.deepLink.ios) return url.deepLink.ios;
+    if (/Android/i.test(ua) && url.deepLink.android) return url.deepLink.android;
+    if (url.deepLink.fallback) return url.deepLink.fallback;
+  }
+
   if (!url.routingRules || url.routingRules.length === 0) return url.longUrl;
 
   const userAgent = req.headers["user-agent"] || "";
@@ -39,7 +52,6 @@ const resolveDestination = (url: any, req: Request): string => {
     if (rule.type === "device" && rule.condition === "desktop" && !isMobile) return rule.destination;
     if (rule.type === "country" && rule.condition === country) return rule.destination;
     if (rule.type === "ab_split" && rule.weight) {
-      // Simple random split (in production use sticky hashing)
       if (Math.random() * 100 < rule.weight) return rule.destination;
     }
   }
@@ -50,7 +62,7 @@ const resolveDestination = (url: any, req: Request): string => {
 
 const create = async (req: any, res: Response) => {
   try {
-    const { longUrl, backhalf, password, expired_in, maxClicks, tags, campaign, utm, domain, routingRules } = req.body;
+    const { longUrl, backhalf, password, expired_in, maxClicks, tags, campaign, utm, domain, routingRules, deepLink, socialPreview, analyticsRetentionDays } = req.body;
 
     if (!longUrl) return res.status(StatusCodes.BAD_REQUEST).json({ message: "Enter a long URL" });
 
@@ -71,6 +83,9 @@ const create = async (req: any, res: Response) => {
         utm: utm || {},
         domain,
         routingRules: routingRules || [],
+        deepLink,
+        socialPreview,
+        analyticsRetentionDays: analyticsRetentionDays || 90,
       };
       if (backhalf) createData.short = backhalf;
       if (password) createData.password = password;
@@ -78,6 +93,11 @@ const create = async (req: any, res: Response) => {
       if (maxClicks) createData.maxClicks = maxClicks;
 
       const short = await Short.create(createData);
+
+      if (user._id) {
+        fireWebhooks(user._id.toString(), "link.created", { short: short.short, longUrl: short.longUrl });
+      }
+
       return res.status(StatusCodes.OK).json({ short, limits: req.linkLimits || null });
     } else if (req.userType === "guest") {
       const guest = req.guest;
@@ -99,6 +119,8 @@ const create = async (req: any, res: Response) => {
         campaign,
         utm: utm || {},
         routingRules: routingRules || [],
+        deepLink,
+        socialPreview,
       };
       if (backhalf) createData.short = backhalf;
       if (password) createData.password = password;
@@ -133,7 +155,7 @@ const bulkCreate = async (req: any, res: Response) => {
 
     for (const item of urls) {
       try {
-        const { longUrl, backhalf, password, expired_in, maxClicks, tags, campaign, utm, domain, routingRules } = item;
+        const { longUrl, backhalf, password, expired_in, maxClicks, tags, campaign, utm, domain, routingRules, deepLink, socialPreview } = item;
         if (!longUrl) {
           errors.push({ item, error: "Missing longUrl" });
           continue;
@@ -150,6 +172,8 @@ const bulkCreate = async (req: any, res: Response) => {
             utm: utm || {},
             domain,
             routingRules: routingRules || [],
+            deepLink,
+            socialPreview,
           };
           if (backhalf) createData.short = backhalf;
           if (password) createData.password = password;
@@ -170,6 +194,8 @@ const bulkCreate = async (req: any, res: Response) => {
             campaign,
             utm: utm || {},
             routingRules: routingRules || [],
+            deepLink,
+            socialPreview,
           };
           if (backhalf) createData.short = backhalf;
           if (password) createData.password = password;
@@ -226,7 +252,7 @@ const getUrls = async (req: any, res: Response) => {
 };
 
 const editUrl = async (req: Request, res: Response) => {
-  const { id, longUrl, short: newShort, isShareable, password, expired_in, maxClicks, tags, campaign, utm, domain, routingRules } = req.body;
+  const { id, longUrl, short: newShort, isShareable, password, expired_in, maxClicks, tags, campaign, utm, domain, routingRules, deepLink, socialPreview, analyticsRetentionDays } = req.body;
 
   const url = await Short.findById(id);
   if (!url) return res.status(StatusCodes.BAD_REQUEST).json({ message: "Link does not exist" });
@@ -242,6 +268,9 @@ const editUrl = async (req: Request, res: Response) => {
   if (utm !== undefined) update.$set.utm = utm;
   if (domain !== undefined) update.$set.domain = domain;
   if (routingRules !== undefined) update.$set.routingRules = routingRules;
+  if (deepLink !== undefined) update.$set.deepLink = deepLink;
+  if (socialPreview !== undefined) update.$set.socialPreview = socialPreview;
+  if (analyticsRetentionDays !== undefined) update.$set.analyticsRetentionDays = analyticsRetentionDays;
 
   if (password === null || password === "") {
     update.$unset = { password: "" };
@@ -262,8 +291,8 @@ const visitUrl = async (req: Request, res: Response) => {
   const shortUrl = req.params.short;
   const providedPassword = req.query.password as string | undefined;
   const host = (req.headers.host || "").split(":")[0].toLowerCase();
+  const userAgent = req.headers["user-agent"] || "";
 
-  // Support custom domain lookup
   let url;
   if (host && !host.includes("localhost") && !host.includes("127.0.0.1")) {
     const domainDoc = await Domain.findOne({ domain: host, verified: true });
@@ -276,6 +305,27 @@ const visitUrl = async (req: Request, res: Response) => {
   }
 
   if (!url) return res.sendStatus(StatusCodes.BAD_REQUEST);
+
+  // Social preview / Open Graph for bots
+  if (isBot(userAgent) && url.socialPreview) {
+    const title = url.socialPreview.title || "Short Link";
+    const description = url.socialPreview.description || "";
+    const image = url.socialPreview.image || "";
+    return res.send(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta property="og:title" content="${title}" />
+        <meta property="og:description" content="${description}" />
+        <meta property="og:image" content="${image}" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <title>${title}</title>
+        <meta http-equiv="refresh" content="0;url=${url.longUrl}" />
+      </head>
+      <body>Redirecting...</body>
+      </html>
+    `);
+  }
 
   if (url.expired_in && new Date() > url.expired_in) {
     return res.status(StatusCodes.GONE).send("This link has expired");
@@ -291,9 +341,11 @@ const visitUrl = async (req: Request, res: Response) => {
     if (!isCorrect) return res.status(StatusCodes.FORBIDDEN).send("Incorrect password");
   }
 
+  // Bot filtering — still redirect but don't count
+  const bot = isBot(userAgent);
+
   const destination = resolveDestination(url, req);
 
-  const userAgent = req.headers["user-agent"] || "";
   const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(userAgent);
   const ipAddress = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.headers["x-real-ip"] as string || req.socket.remoteAddress || "unknown";
   const geo = geoip.lookup(ipAddress);
@@ -309,19 +361,31 @@ const visitUrl = async (req: Request, res: Response) => {
     referrerDomain,
     browser: extractBrowser(userAgent),
     os: extractOS(userAgent),
+    isBot: bot,
   };
 
   try {
-    await Promise.all([
-      Short.updateOne({ _id: url._id }, { $inc: { totalClicks: 1 }, $set: { lastClick: new Date() } }),
-      Click.create({
-        user: url.user,
-        guest: url.guest,
-        link: url._id,
-        date: new Date(),
-        metadata: clickMetadata,
-      }),
-    ]);
+    if (!bot) {
+      await Promise.all([
+        Short.updateOne({ _id: url._id }, { $inc: { totalClicks: 1 }, $set: { lastClick: new Date() } }),
+        Click.create({
+          user: url.user,
+          guest: url.guest,
+          link: url._id,
+          date: new Date(),
+          metadata: clickMetadata,
+        }),
+      ]);
+
+      if (url.user) {
+        fireWebhooks(url.user.toString(), "click", {
+          short: url.short,
+          longUrl: url.longUrl,
+          metadata: clickMetadata,
+        });
+      }
+    }
+
     return res.redirect(destination);
   } catch (error) {
     console.error("Visit tracking error:", error);
@@ -344,6 +408,9 @@ const deleteUrl = async (req: any, res: Response) => {
     if (!deletedShort) return res.status(StatusCodes.BAD_REQUEST).json({ message: "Link could not be deleted" });
     await Page.updateMany({ user: isUser._id }, { $pull: { links: { short: deletedShort._id } } });
     await Click.deleteMany({ link: deletedShort._id });
+
+    fireWebhooks(isUser._id.toString(), "link.deleted", { short: deletedShort.short });
+
     res.status(StatusCodes.OK).json({ message: "Short deleted!" });
   } catch (err) {
     console.error("Delete URL error:", err);

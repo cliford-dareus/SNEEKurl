@@ -21,11 +21,14 @@ import stripeRouter from "./routes/stripe";
 import onbordingRouter from "./routes/onbording";
 import analyticsRouter from "./routes/analytics";
 import domainRouter from "./routes/domain";
+import apiKeyRouter from "./routes/apiKey";
+import webhookRouter from "./routes/webhook";
 import notfoundMiddleware from "./middlewares/NotFound";
 import errorHandlerMiddleware from "./middlewares/errorHandler";
 import { webhook } from "./config/webhook";
 import cron_job from "./config/cron";
 import { generalRateLimiter } from "./middlewares/rate-limiter";
+import { apiKeyAuth } from "./middlewares/apiKeyAuth";
 
 const MongoDBStore = require("connect-mongodb-session")(session);
 
@@ -54,6 +57,7 @@ app.use(
 );
 
 app.use(generalRateLimiter);
+app.use(apiKeyAuth); // allows API key auth as alternative to session
 
 app.use(
   session({
@@ -91,6 +95,8 @@ app.use("/stripe", stripeRouter);
 app.use("/sneekurl/fp", onbordingRouter);
 app.use("/short/analytics", analyticsRouter);
 app.use("/domains", domainRouter);
+app.use("/api-keys", apiKeyRouter);
+app.use("/webhooks", webhookRouter);
 
 app.use(
   "/api/uploadthing",
