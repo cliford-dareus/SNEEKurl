@@ -1,12 +1,11 @@
-import { BodyParser } from "body-parser";
-import { Express, Request, Response } from "express";
+import express, { Express, Request, Response } from "express";
 import stripe from "./stripe";
 import User from "../models/user";
 
-export const webhook = (app: Express, bodyParser: BodyParser) => {
+export const webhook = (app: Express, _bodyParser?: any) => {
   app.post(
     "/webhook",
-    bodyParser.raw({ type: "application/json" }),
+    express.raw({ type: "application/json" }),
     async (req: Request, res: Response) => {
       const sig = req.header("Stripe-Signature");
       const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;

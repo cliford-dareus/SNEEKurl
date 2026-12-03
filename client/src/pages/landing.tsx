@@ -191,7 +191,7 @@ const Landing = () => {
 
                             <div className="flex flex-col gap-2 max-w-[500px] mx-auto w-full">
                                 {data?.urls
-                                    .slice(0, 3)
+                                    ?.slice(0, 3)
                                     .map((url) => (
                                         <HomeLinkItem
                                             key={url._id}

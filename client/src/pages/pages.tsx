@@ -18,7 +18,7 @@ const Pages = () => {
   });
 
   const handleOpenLinkInBio = async (slug: string) => {
-    window.open(`http://localhost:5173/${slug}`, "_blank");
+    window.open(`${window.location.origin}/${slug}`, "_blank");
   };
 
   return (

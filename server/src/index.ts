@@ -1,3 +1,6 @@
+import crypto from "crypto";
+import path from "path";
+import fs from "fs";
 import express from "express";
 import session from "express-session";
 import dotenv from "dotenv";
@@ -6,11 +9,14 @@ import morgan from "morgan";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import connectDB from "./lib/db/connect";
-import bodyParser from "body-parser";
 import passport from "passport";
 import csrf from "csurf";
 
 dotenv.config();
+if (!process.env.JWT_SECRET) {
+  process.env.JWT_SECRET = crypto.randomBytes(32).toString("hex");
+}
+
 import { createRouteHandler } from "uploadthing/express";
 import { uploadRouter } from "./config/uploadThing";
 import authRouter from "./routes/auth";
@@ -30,27 +36,50 @@ import cron_job from "./config/cron";
 import { generalRateLimiter } from "./middlewares/rate-limiter";
 import { apiKeyAuth } from "./middlewares/apiKeyAuth";
 
-const MongoDBStore = require("connect-mongodb-session")(session);
-
-const store = new MongoDBStore({
-  uri: process.env.MONGO_URI,
-  autoRemove: "native",
-});
-
-store.on("error", function (error: any) {
-  console.log(error);
-});
+// Use in-memory session store by default so offline/unreachable MONGO_URI cannot crash via connect-mongodb-session
+let store: any = undefined;
+if (process.env.USE_MONGO_SESSION_STORE === "true" && process.env.MONGO_URI) {
+  try {
+    const MongoDBStore = require("connect-mongodb-session")(session);
+    store = new MongoDBStore(
+      {
+        uri: process.env.MONGO_URI,
+        autoRemove: "native",
+        connectionOptions: {
+          serverSelectionTimeoutMS: 2000,
+          connectTimeoutMS: 2000,
+        },
+      },
+      (err: any) => {
+        if (err) console.warn("[session store] MongoDB unavailable:", err?.message || err);
+      }
+    );
+    store.on("error", function (error: any) {
+      console.warn("[session store] MongoDB error:", error?.message || error);
+    });
+  } catch (err: any) {
+    console.warn("[session store] Falling back to memory store:", err?.message || err);
+    store = undefined;
+  }
+}
 
 const app = express();
+app.set("trust proxy", 1);
 
-app.use(helmet());
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false,
+    frameguard: false,
+  })
+);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser(process.env.JWT_SECRET));
 app.use(morgan("dev"));
 app.use(
   cors({
-    origin: process.env.CLIENT_URL?.split(",") || ["http://localhost:5173"],
+    origin: process.env.CLIENT_URL?.split(",") || true,
     credentials: true,
     methods: "GET, POST, PUT, DELETE",
   })
@@ -69,10 +98,10 @@ app.use(
       httpOnly: true,
       expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 7),
       maxAge: 1000 * 60 * 60 * 24 * 7,
-      secure: process.env.ENVIRONMENT === "production",
-      sameSite: "strict",
+      secure: false,
+      sameSite: "lax",
     },
-    store: store,
+    ...(store ? { store } : {}),
   })
 );
 
@@ -82,8 +111,8 @@ require("./config/strategy");
 const csrfProtection = csrf({
   cookie: {
     httpOnly: true,
-    secure: process.env.ENVIRONMENT === "production",
-    sameSite: "strict",
+    secure: false,
+    sameSite: "lax",
   },
 });
 
@@ -98,29 +127,78 @@ app.use("/domains", domainRouter);
 app.use("/api-keys", apiKeyRouter);
 app.use("/webhooks", webhookRouter);
 
-app.use(
-  "/api/uploadthing",
-  createRouteHandler({
-    router: uploadRouter,
-  })
-);
+let uploadthingConfigured = false;
+if (process.env.UPLOADTHING_TOKEN || process.env.UPLOADTHING_SECRET) {
+  try {
+    app.use(
+      "/api/uploadthing",
+      createRouteHandler({
+        router: uploadRouter,
+      })
+    );
+    uploadthingConfigured = true;
+  } catch (err: any) {
+    console.warn("[uploadthing] Disabled:", err?.message || err);
+  }
+}
+if (!uploadthingConfigured) {
+  app.all("/api/uploadthing", (_req, res) => {
+    res.status(503).json({ error: "UploadThing is not configured" });
+  });
+}
 
-webhook(app, bodyParser);
+webhook(app, express);
 
 app.get("/csrf-token", csrfProtection, (req, res) => {
-  res.json({ success: true, message: "CSRF token issued.", data: { csrfToken: req.csrfToken() } });
+  const token = req.csrfToken();
+  res.json({
+    success: true,
+    message: "CSRF token issued.",
+    csrfToken: token,
+    data: { csrfToken: token },
+  });
 });
+
+// Serve built React SPA from client/dist
+const clientDistPath = path.resolve(__dirname, "../../client/dist");
+if (fs.existsSync(clientDistPath)) {
+  app.use(express.static(clientDistPath));
+  const apiPrefixes = [
+    "/auth",
+    "/user",
+    "/short",
+    "/page",
+    "/stripe",
+    "/sneekurl",
+    "/domains",
+    "/api-keys",
+    "/webhooks",
+    "/webhook",
+    "/api/",
+    "/csrf-token",
+  ];
+  app.get("*", (req, res, next) => {
+    if (apiPrefixes.some((prefix) => req.path.startsWith(prefix))) {
+      return next();
+    }
+    res.sendFile(path.join(clientDistPath, "index.html"));
+  });
+}
 
 app.use(notfoundMiddleware);
 app.use(errorHandlerMiddleware);
 
-const PORT = process.env.PORT || 4000;
+const PORT = 3000;
 
 const start = async () => {
   try {
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`Server is listening on port ${PORT}`);
+    });
     await cron_job();
-    connectDB(process.env.MONGO_URI!);
-    app.listen(PORT, () => console.log(`Server is listening on port ${PORT}`));
+    connectDB(process.env.MONGO_URI).catch((err) => {
+      console.warn("[db] Background connection error:", err?.message || err);
+    });
   } catch (error) {
     console.log(error);
   }

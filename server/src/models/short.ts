@@ -1,6 +1,6 @@
 import mongoose, { Document, ObjectId } from "mongoose";
 import { nanoid } from "nanoid";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 
 interface RoutingRule {
   type: "device" | "country" | "ab_split" | "default";

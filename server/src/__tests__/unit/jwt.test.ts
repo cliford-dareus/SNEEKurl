@@ -1,4 +1,4 @@
-import bcrypt from 'bcrypt';
+import bcrypt from 'bcryptjs';
 import { jwt_compare } from '../../lib/utils/jwt';
 
 describe('jwt_compare (bcrypt password check)', () => {

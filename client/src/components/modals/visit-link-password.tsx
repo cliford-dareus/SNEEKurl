@@ -5,6 +5,7 @@ import {Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Dia
 // import {getSiteUrl} from "../../Utils/getSiteUrl";
 // import Button from "../ui/button";
 import Input from "../ui/Input";
+import {API_URL} from "../../Utils/common";
 
 type Props = {
     status: boolean;
@@ -23,7 +24,7 @@ const VisitLinkPassword = ({status, url, setStatus}: Props) => {
     const onsubmit: SubmitHandler<{ password: string }> = async (formdata) => {
         const {password} = formdata;
         window.open(
-            `http://localhost:4080/short/${url}?password=${password}`
+            `${API_URL}/short/${url}?password=${password}`
         );
     };
 

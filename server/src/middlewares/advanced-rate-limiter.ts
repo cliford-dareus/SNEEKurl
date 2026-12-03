@@ -2,10 +2,27 @@ import rateLimit from 'express-rate-limit';
 import RedisStore from 'rate-limit-redis';
 import Redis from 'ioredis';
 
-// Only use Redis in production
-const redisClient = process.env.NODE_ENV === 'production'
-    ? new Redis(process.env.REDIS_URL!)
-    : null;
+// Only use Redis in production when a valid REDIS_URL is configured
+const redisUrl = process.env.REDIS_URL;
+let redisClient: Redis | null = null;
+if (
+    process.env.NODE_ENV === 'production' &&
+    redisUrl &&
+    (redisUrl.startsWith('redis://') || redisUrl.startsWith('rediss://'))
+) {
+    try {
+        redisClient = new Redis(redisUrl, {
+            lazyConnect: true,
+            maxRetriesPerRequest: 1,
+            retryStrategy: () => null,
+        });
+        redisClient.on('error', (err) => {
+            console.warn('[advanced-rate-limiter] Redis error (using fallback):', err?.message || err);
+        });
+    } catch {
+        redisClient = null;
+    }
+}
 
 // Advanced rate limiter with Redis store
 export const advancedRateLimiter = rateLimit({

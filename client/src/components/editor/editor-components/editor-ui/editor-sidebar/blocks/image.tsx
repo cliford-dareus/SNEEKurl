@@ -6,9 +6,7 @@ type ImageProps = {
 };
 
 const Image = ({ element }: ImageProps) => {
-  const content = element.content;
-
-  if (Array.isArray(content) || !content.imageUrl) {
+  if (Array.isArray(element.content) || !element.content.imageUrl) {
     return (
       <ElementWrapper element={element}>
         <div className="flex h-24 w-full items-center justify-center rounded-lg border border-dashed border-border bg-muted/30 text-sm text-muted-foreground">
@@ -25,8 +23,8 @@ const Image = ({ element }: ImageProps) => {
         className="relative w-full overflow-hidden rounded-lg"
       >
         <img
-          src={content.imageUrl}
-          alt={content.altText || ""}
+          src={element.content.imageUrl}
+          alt={element.content.altText || ""}
           className="h-full w-full object-cover"
           style={{ minHeight: element.styles.height || 160 }}
         />

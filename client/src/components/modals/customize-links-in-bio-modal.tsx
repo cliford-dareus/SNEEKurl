@@ -26,6 +26,7 @@ export interface PageProps {
     links: any;
     user: any;
     theme?: any;
+    avatarUrl?: string;
     backgroundType?: 'solid' | 'gradient' | 'image';
     backgroundColor?: string;
     backgroundGradient?: string;
@@ -33,7 +34,6 @@ export interface PageProps {
     themeColor?: string;
     accentColor?: string;
     textColor?: string;
-    avatarUrl?: string;
 }
 
 type Props = {
@@ -53,7 +53,7 @@ const ICON_MAP = {
 
 const CustomizeLinksInBioModal = ({ customizePageOpen, setCustomizePageOpen, data }: Props) => {
     const [customizePage] = useCustomizePageMutation();
-    const [backgroundType, setBackgroundType] = React.useState<'solid' | 'gradient' | 'image' | undefined>(data?.backgroundType);
+    const [backgroundType, setBackgroundType] = React.useState<'solid' | 'gradient' | 'image'>(data?.backgroundType || 'solid');
     const {
         control,
         handleSubmit,

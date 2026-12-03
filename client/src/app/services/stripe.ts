@@ -3,7 +3,7 @@ import { RootState } from "../store";
 import { IsAny } from "@reduxjs/toolkit/dist/tsHelpers";
 import {API_URL} from "../../Utils/common";
 
-const URL = `${API_URL}/stripe` || "http://localhost:4080/stripe";
+const URL = `${API_URL}/stripe`;
 
 type Payload = {
   plan_price: number;

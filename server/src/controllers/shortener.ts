@@ -1,7 +1,8 @@
 import { Request, Response } from "express";
+import mongoose from "mongoose";
 import geoip from "geoip-lite";
 import { StatusCodes } from "http-status-codes";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 
 import Short from "../models/short";
 import User from "../models/user";
@@ -65,13 +66,6 @@ const create = async (req: any, res: Response) => {
     const { longUrl, backhalf, password, expired_in, maxClicks, tags, campaign, utm, domain, routingRules, deepLink, socialPreview, analyticsRetentionDays } = req.body;
 
     if (!longUrl) return res.status(StatusCodes.BAD_REQUEST).json({ message: "Enter a long URL" });
-
-    try {
-      const parsedUrl = new URL(longUrl);
-      if (!["http:", "https:"].includes(parsedUrl.protocol)) throw new Error("Unsupported URL protocol");
-    } catch {
-      return res.status(StatusCodes.BAD_REQUEST).json({ message: "Enter a valid URL" });
-    }
 
     const finalLongUrl = appendUtm(longUrl, utm);
 
@@ -230,6 +224,10 @@ const getUrl = async (req: any, res: Response) => {
 };
 
 const getUrls = async (req: any, res: Response) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(StatusCodes.OK).json({ urls: [] });
+  }
+
   const { page, skip, sort, clicks, limit, search, tag, campaign } = req.query;
 
   if (req.userType === "guest") {

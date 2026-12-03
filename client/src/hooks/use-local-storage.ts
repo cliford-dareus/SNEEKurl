@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 export default function useLocalStorage<T>(
   key: string,
-): [T | undefined, (value: T) => void] {
+): [T, (value: T) => void] {
   const [storedValue, setStoredValue] = useState<T>();
 
   useEffect(() => {
@@ -19,5 +19,5 @@ export default function useLocalStorage<T>(
     // Save to localStorage
     window.localStorage.setItem(key, JSON.stringify(value));
   };
-  return [storedValue, setValue];
+  return [storedValue as T, setValue];
 }

@@ -11,10 +11,10 @@ export const getRedis = (): Redis | null => {
   if (redis) return redis;
 
   const url = process.env.REDIS_URL;
-  if (!url) {
+  if (!url || (!url.startsWith("redis://") && !url.startsWith("rediss://"))) {
     if (process.env.NODE_ENV === "production") {
       console.warn(
-        "[redis] REDIS_URL is not set. Token blacklist and some rate limiters will use in-memory fallbacks."
+        "[redis] REDIS_URL is not configured. Token blacklist and some rate limiters will use in-memory fallbacks."
       );
     }
     return null;

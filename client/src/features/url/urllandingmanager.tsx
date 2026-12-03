@@ -56,11 +56,12 @@ const HomeCreateLinkManager = memo(
                             message: "Please enter a valid URL"
                         }
                     }}
-                    render={({field}) => (
+                    render={({field, fieldState}) => (
                         <Input
                             {...field}
                             className="border-none outline-none bg-transparent flex-1"
                             placeholder="https://example.com/very-long-url"
+                            error={fieldState.error?.message}
                         />
                     )}
                 />

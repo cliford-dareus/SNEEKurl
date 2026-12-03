@@ -5,8 +5,9 @@ import {getSiteUrl} from "../../Utils/getSiteUrl";
 import {QRCodeSVG} from "qrcode.react";
 import {useNavigate} from "react-router-dom";
 import {Button} from "../ui/button";
+import {API_URL} from "../../Utils/common";
 
-const URLs = "http://localhost:4080";
+const URLs = API_URL || (typeof window !== "undefined" ? window.location.origin : "");
 
 const EditQrModal = ({
                          url,

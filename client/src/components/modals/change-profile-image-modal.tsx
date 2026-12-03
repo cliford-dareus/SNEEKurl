@@ -1,11 +1,13 @@
 import React, {Dispatch, SetStateAction, useState} from 'react';
 import {Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter} from "../ui/dialog";
 import {getSiteUrl} from "../../Utils/getSiteUrl";
+import Button from "../ui/button";
 import Separator from "../ui/separator";
 import {SubmitHandler, useForm} from "react-hook-form";
 import {generateReactHelpers} from "@uploadthing/react/hooks";
 import CustomDropzone from "../custom-dropzone";
 import {useUpdateUserProfileImageMutation} from "../../app/services/user";
+import {API_URL} from "../../Utils/common";
 
 type Props = {
     editProfileActive: boolean;
@@ -21,7 +23,7 @@ export interface FileWithPreview extends File {
 }
 
 
-const {useUploadThing} = generateReactHelpers({url: 'http://localhost:4080/api/uploadthing'})
+const {useUploadThing} = generateReactHelpers({url: `${API_URL}/api/uploadthing`})
 
 const ChangeProfileImageModal = ({
                                      editProfileActive,

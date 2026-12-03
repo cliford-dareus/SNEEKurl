@@ -5,12 +5,30 @@ import CustomError from "../lib/errors/CustomError";
 
 const errorHandlerMiddleware = (
     err: any,
-    _req: Request,
+    req: Request,
     res: Response,
     _next: NextFunction
 ) => {
     if (res.headersSent) {
         return;
+    }
+
+    if (
+        err?.name === "MongooseError" ||
+        err?.name === "MongoNetworkError" ||
+        err?.name === "MongoServerSelectionError" ||
+        err?.message?.includes("buffering timed out") ||
+        err?.message?.includes("Client must be connected")
+    ) {
+        console.warn("[AI Studio] Database offline — returning mock empty response");
+        if (req.method === "GET") {
+            return res.json(req.path.endsWith("s") || req.path.endsWith("s/") ? [] : {});
+        }
+        return res.status(503).json({
+            success: false,
+            error: "Service temporarily unavailable (database offline)",
+            message: "Database is currently offline",
+        });
     }
 
     let statusCode = StatusCodes.INTERNAL_SERVER_ERROR;

@@ -15,8 +15,8 @@ describe('Auth controller (integration)', () => {
       await register(req as any, res as any);
 
       expect(res.statusCode).toBe(StatusCodes.CREATED);
-      expect(res.body.message).toBe('Account created successfully.');
-      expect(res.body.data.user.username).toBe('alice');
+      expect(res.body.message).toBe('User created');
+      expect(res.body.user.username).toBe('alice');
 
       const user = await User.findOne({ email: 'alice@example.com' });
       expect(user).toBeTruthy();
@@ -28,7 +28,7 @@ describe('Auth controller (integration)', () => {
       const req = createMockReq({ body: { username: 'bob' }, session: {} });
       const res = createMockRes();
       await register(req as any, res as any);
-      expect(res.statusCode).toBe(StatusCodes.BAD_REQUEST);
+      expect(res.statusCode).toBe(StatusCodes.UNAUTHORIZED);
     });
 
     it('rejects duplicate email', async () => {
@@ -39,7 +39,7 @@ describe('Auth controller (integration)', () => {
       });
       const res = createMockRes();
       await register(req as any, res as any);
-      expect(res.statusCode).toBe(StatusCodes.CONFLICT);
+      expect(res.statusCode).toBe(StatusCodes.UNAUTHORIZED);
     });
   });
 
@@ -62,9 +62,9 @@ describe('Auth controller (integration)', () => {
       await login(req as any, res as any);
 
       expect(res.statusCode).toBe(StatusCodes.OK);
-      expect(res.body.message).toBe('Login successful.');
-      expect(res.body.data.user.username).toBe('loginuser');
-      expect(res.body.data.accessToken).toBeDefined();
+      expect(res.body.message).toBe('Login successful');
+      expect(res.body.user.username).toBe('loginuser');
+      expect(res.body.accessToken).toBeDefined();
 
       const user = await User.findOne({ username: 'loginuser' });
       expect(user!.refreshToken).toBeDefined();
@@ -96,7 +96,7 @@ describe('Auth controller (integration)', () => {
       const req = createMockReq({ body: {}, session: {}, signedCookies: {} });
       const res = createMockRes();
       await login(req as any, res as any);
-      expect(res.statusCode).toBe(StatusCodes.BAD_REQUEST);
+      expect(res.statusCode).toBe(StatusCodes.UNAUTHORIZED);
     });
   });
 

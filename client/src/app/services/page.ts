@@ -2,7 +2,7 @@ import {createApi, fetchBaseQuery} from "@reduxjs/toolkit/query/react";
 import {API_URL} from "../../Utils/common";
 import {PageProps} from "../../components/modals/customize-links-in-bio-modal";
 
-const URL = `${API_URL}/page` || "http://localhost:4080/page";
+const URL = `${API_URL}/page`;
 
 const baseQuery = fetchBaseQuery({
     baseUrl: URL,

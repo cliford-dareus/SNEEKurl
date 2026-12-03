@@ -12,15 +12,8 @@ export interface User {
 export interface UserResponse {
     data: {
         user: User;
-        accessToken: string;
-    }
-}
-
-// The identify endpoint (/sneekurl/fp) does not use the standard { data }
-// envelope: it returns the user at the top level, and omits it entirely
-// for guest sessions.
-export interface IdentifyResponse {
-    message: string;
+        token: string;
+    };
     user?: User;
     token?: string;
 }
@@ -36,7 +29,7 @@ export interface RegisterRequest {
     password: string;
 }
 
-const URL = API_URL || "http://localhost:4080";
+const URL = API_URL || "";
 
 const baseQuery = fetchBaseQuery({
     baseUrl: URL,
@@ -115,7 +108,7 @@ export const authApi = createApi({
         protected: builder.mutation<{ message: string }, void>({
             query: () => "protected",
         }),
-        identifyUser: builder.mutation<IdentifyResponse, any>({
+        identifyUser: builder.mutation<UserResponse, any>({
             query: (result: any) => ({
                 url: `/sneekurl/fp?client_id=${result.visitorId}`,
                 method: "POST",
