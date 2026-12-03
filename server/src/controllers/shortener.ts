@@ -1,20 +1,20 @@
-import {Request, Response} from "express";
+import { Request, Response } from "express";
 import geoip from "geoip-lite";
-import {StatusCodes} from "http-status-codes";
+import { StatusCodes } from "http-status-codes";
+import bcrypt from "bcrypt";
 
 import Short from "../models/short";
 import User from "../models/user";
-import jwt from "jsonwebtoken";
 import Page from "../models/page";
 import Click from "../models/clicks";
 import stripe from "../config/stripe";
 
 const create = async (req: any, res: Response) => {
     try {
-        const { longUrl, backhalf } = req.body;
+        const { longUrl, backhalf, password } = req.body;
 
         if (!longUrl) {
-            return res.status(StatusCodes.BAD_REQUEST).send({
+            return res.status(StatusCodes.BAD_REQUEST).json({
                 message: "Enter a long URL"
             });
         }
@@ -22,7 +22,6 @@ const create = async (req: any, res: Response) => {
         let short;
 
         if (req.userType === "authenticated") {
-            // Authenticated user logic
             const user = req.user;
             const isUrlExist = await Short.findOne({ longUrl, user: user._id });
 
@@ -33,25 +32,22 @@ const create = async (req: any, res: Response) => {
                 });
             }
 
-            short = backhalf
-                ? await Short.create({ longUrl, short: backhalf, user: user._id })
-                : await Short.create({ longUrl, user: user._id });
+            const createData: any = { longUrl, user: user._id };
+            if (backhalf) createData.short = backhalf;
+            if (password) createData.password = password;
 
-            // Include limit info in response
-            const response = {
+            short = await Short.create(createData);
+
+            return res.status(StatusCodes.OK).json({
                 short,
                 limits: req.linkLimits || null
-            };
-
-            return res.status(StatusCodes.OK).json(response);
+            });
 
         } else if (req.userType === "guest") {
-            // Guest user logic with limitations
             const guest = req.guest;
 
-            // Check guest limits (handled by middleware, but double-check)
             const guestUrls = await Short.countDocuments({ guest: guest.client_id });
-            if (guestUrls >= 5) { // Guest limit
+            if (guestUrls >= 5) {
                 return res.status(StatusCodes.PAYMENT_REQUIRED).json({
                     message: "Guest limit reached. Please sign up for more links.",
                     current: guestUrls,
@@ -60,11 +56,15 @@ const create = async (req: any, res: Response) => {
                 });
             }
 
-            short = await Short.create({
+            const createData: any = {
                 longUrl,
-                expired_in: new Date(Date.now() + 30 * 60 * 1000), // 30 min expiry
+                expired_in: new Date(Date.now() + 30 * 60 * 1000),
                 guest: guest.client_id,
-            });
+            };
+            if (backhalf) createData.short = backhalf;
+            if (password) createData.password = password;
+
+            short = await Short.create(createData);
 
             return res.status(StatusCodes.OK).json({
                 short,
@@ -82,7 +82,7 @@ const create = async (req: any, res: Response) => {
 
     } catch (error) {
         console.error("Link creation error:", error);
-        return res.status(StatusCodes.INTERNAL_SERVER_ERROR).send({
+        return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
             message: "Internal Server Error"
         });
     }
@@ -90,32 +90,32 @@ const create = async (req: any, res: Response) => {
 
 const getUrl = async (req: any, res: Response) => {
     const short = req.params.short;
-    const url = await Short.findOne({short});
+    const url = await Short.findOne({ short }).select("-password");
 
     if (!url) {
         return res
             .status(StatusCodes.BAD_REQUEST)
-            .send({message: "Link does not exist"});
+            .json({ message: "Link does not exist" });
     }
 
-    res.status(StatusCodes.OK).json({short: url, message: "Link found"});
+    res.status(StatusCodes.OK).json({ short: url, message: "Link found" });
 };
 
 const getUrls = async (req: any, res: Response) => {
-    const {page, skip, sort, clicks, limit, search} = req.query;
+    const { page, skip, sort, clicks, limit, search } = req.query;
 
     if (req.userType === "guest") {
         const guest = req.guest;
-        const urls = await Short.find({guest: guest.client_id});
-        return res.status(StatusCodes.OK).json({urls});
+        const urls = await Short.find({ guest: guest.client_id }).select("-password");
+        return res.status(StatusCodes.OK).json({ urls });
     }
 
-    const user = await User.findOne({_id: req.user._id});
+    const user = await User.findOne({ _id: req.user._id });
 
     if (!user) {
         return res
             .status(StatusCodes.BAD_REQUEST)
-            .json({message: "Something went wrong ... "});
+            .json({ message: "Something went wrong ... " });
     }
 
     const clickOptions = {
@@ -127,74 +127,88 @@ const getUrls = async (req: any, res: Response) => {
 
     try {
         if (search) {
-            const regex_search = {$regex: search, $options: "i"};
+            const regex_search = { $regex: search, $options: "i" };
             const urls = await Short.find({
                 user: user._id,
                 longUrl: regex_search,
-            });
-            return res.status(StatusCodes.OK).json({urls});
+            }).select("-password");
+            return res.status(StatusCodes.OK).json({ urls });
         }
 
-        const urls = await Short.find({user: user._id})
-            .limit(limit)
+        const urls = await Short.find({ user: user._id })
+            .select("-password")
+            .limit(Number(limit) || 50)
             .sort({
-                createdAt: sort,
-                clicks: clickOption,
+                createdAt: sort || -1,
+                totalClicks: clickOption || -1,
             })
             .exec();
 
-        res.status(StatusCodes.OK).json({urls});
+        res.status(StatusCodes.OK).json({ urls });
     } catch (error) {
         res.status(StatusCodes.BAD_REQUEST)
-            .json({message: "Something went wrong!"});
+            .json({ message: "Something went wrong!" });
     }
 };
 
 const editUrl = async (req: Request, res: Response) => {
-    const {id, longUrl, shortUrl, isShareable} = req.body;
-    // Encode the password in db and verify it here
-    const password = req.body.password ?? undefined;
+    const { id, longUrl, short: newShort, isShareable, password } = req.body;
 
     const url = await Short.findById(id);
     if (!url) {
         return res
             .status(StatusCodes.BAD_REQUEST)
-            .json({message: "Link does not exist"});
+            .json({ message: "Link does not exist" });
     }
 
-    const update = {
-        $set: {longUrl, shortUrl, isShareable},
-        $unset: password ? undefined : {password: ""},
-    };
+    const update: any = { $set: {} };
+    if (longUrl !== undefined) update.$set.longUrl = longUrl;
+    if (newShort !== undefined) update.$set.short = newShort;
+    if (isShareable !== undefined) update.$set.isShareable = isShareable;
+
+    if (password === null || password === "") {
+        update.$unset = { password: "" };
+    } else if (password) {
+        const salt = await bcrypt.genSalt(10);
+        update.$set.password = await bcrypt.hash(password, salt);
+    }
 
     try {
         await Short.findByIdAndUpdate(id, update);
-        const message = password
-            ? "Link updated"
-            : "Link updated (password removed)";
-        res.status(StatusCodes.OK).send({message});
-    } catch {
+        const message = password ? "Link updated" : "Link updated";
+        res.status(StatusCodes.OK).json({ message });
+    } catch (err) {
         res
             .status(StatusCodes.BAD_REQUEST)
-            .send({message: "Link could not be updated"});
+            .json({ message: "Link could not be updated" });
     }
 };
 
 const visitUrl = async (req: Request, res: Response) => {
     const shortUrl = req.params.short;
-    const providedPassword = req.query.password;
+    const providedPassword = req.query.password as string | undefined;
 
-    const url = await Short.findOne({short: shortUrl});
+    const url = await Short.findOne({ short: shortUrl });
 
     if (!url) {
         return res.sendStatus(StatusCodes.BAD_REQUEST);
     }
 
-    // Enhanced metadata collection
+    // Check password if set
+    if (url.password) {
+        if (!providedPassword) {
+            return res.status(StatusCodes.FORBIDDEN).send("Link is protected by password");
+        }
+        const isCorrect = await bcrypt.compare(providedPassword, url.password);
+        if (!isCorrect) {
+            return res.status(StatusCodes.FORBIDDEN).send("Incorrect password");
+        }
+    }
+
+    // Metadata collection for Click record only
     const userAgent = req.headers["user-agent"] || "";
     const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(userAgent);
 
-    // Better IP extraction
     const ipAddress = (req.headers["x-forwarded-for"] as string)?.split(',')[0]?.trim() ||
                      req.headers["x-real-ip"] as string ||
                      req.socket.remoteAddress ||
@@ -203,154 +217,96 @@ const visitUrl = async (req: Request, res: Response) => {
 
     const geo = geoip.lookup(ipAddress);
 
-    // Enhanced referrer processing
     let referrer = req.headers.referer || "";
     let referrerDomain = "Direct";
     if (referrer) {
         try {
-            const url = new URL(referrer);
-            referrerDomain = url.hostname;
+            const parsed = new URL(referrer);
+            referrerDomain = parsed.hostname;
         } catch {
             referrerDomain = "Unknown";
         }
     }
 
-    const metadata = {
-        time: new Date(),
-        ipAddress: ipAddress !== "unknown" ? ipAddress : undefined,
-        userAgent,
-        referer: referrer || undefined,
-        referrerDomain,
+    const clickMetadata = {
         country: geo?.country || "Unknown",
-        region: geo?.region || undefined,
-        city: geo?.city || undefined,
-        timezone: geo?.timezone || undefined,
         isMobile,
+        referrerDomain,
         browser: extractBrowser(userAgent),
         os: extractOS(userAgent),
-        sessionId: generateSessionId(req)
     };
 
     try {
-        if (url.password && !providedPassword) {
-            return res.status(StatusCodes.FORBIDDEN)
-                .send(`Link is protected by password`);
-        } else if (url.password && providedPassword) {
-            const isCorrectPassword = providedPassword === url.password;
+        await Promise.all([
+            Short.updateOne(
+                { _id: url._id },
+                {
+                    $inc: { totalClicks: 1 },
+                    $set: { lastClick: new Date() }
+                }
+            ),
+            Click.create({
+                user: url.user,
+                guest: url.guest,
+                link: url._id,
+                date: new Date(),
+                metadata: clickMetadata
+            })
+        ]);
 
-            if (isCorrectPassword) {
-                // Update metadata and create click record atomically
-                await Promise.all([
-                    Short.updateOne(
-                        {_id: url._id},
-                        {
-                            $push: {metadata},
-                            $inc: {totalClicks: 1},
-                            $set: {lastClick: new Date()}
-                        }
-                    ),
-                    Click.create({
-                        user: url.user,
-                        guest: url.guest,
-                        link: url._id,
-                        date: new Date(),
-                        metadata: {
-                            country: metadata.country,
-                            isMobile: metadata.isMobile,
-                            referrerDomain: metadata.referrerDomain,
-                            browser: metadata.browser,
-                            os: metadata.os
-                        }
-                    })
-                ]);
-                return res.redirect(url.longUrl);
-            }
-        } else {
-            // Update metadata and create click record atomically
-            await Promise.all([
-                Short.updateOne(
-                    {_id: url._id},
-                    {
-                        $push: {metadata},
-                        $inc: {totalClicks: 1},
-                        $set: {lastClick: new Date()}
-                    }
-                ),
-                Click.create({
-                    user: url.user,
-                    guest: url.guest,
-                    link: url._id,
-                    date: new Date(),
-                    metadata: {
-                        country: metadata.country,
-                        isMobile: metadata.isMobile,
-                        referrerDomain: metadata.referrerDomain,
-                        browser: metadata.browser,
-                        os: metadata.os
-                    }
-                })
-            ]);
-
-            return res.redirect(url.longUrl);
-        }
+        return res.redirect(url.longUrl);
     } catch (error) {
         console.error("Visit tracking error:", error);
-        // Still redirect even if tracking fails
         return res.redirect(url.longUrl);
     }
 };
 
 const deleteUrl = async (req: any, res: Response) => {
     const user = req.user;
-    const {short} = req.params;
+    const { short } = req.params;
 
-    const url = await Short.findOne({short});
+    const url = await Short.findOne({ short });
     if (!url) {
         return res
             .status(StatusCodes.BAD_REQUEST)
-            .json({message: "Link does not exist"});
+            .json({ message: "Link does not exist" });
     }
 
-    const isUser = await User.findOne({_id: user?._id});
+    const isUser = await User.findOne({ _id: user?._id });
     if (!isUser) {
         return res
             .status(StatusCodes.BAD_REQUEST)
-            .json({message: "User does not exist"});
+            .json({ message: "User does not exist" });
     }
 
-    // Check if the link belongs to the user
     if (url.user?.toString() !== isUser._id.toString()) {
         return res
             .status(StatusCodes.FORBIDDEN)
-            .json({message: "You don't have permission to delete this link"});
+            .json({ message: "You don't have permission to delete this link" });
     }
 
     try {
-        const deletedShort = await Short.findOneAndDelete({short});
+        const deletedShort = await Short.findOneAndDelete({ short });
 
         if (!deletedShort) {
             return res
                 .status(StatusCodes.BAD_REQUEST)
-                .json({message: "Link could not be deleted"});
+                .json({ message: "Link could not be deleted" });
         }
 
-        // Remove the link from all pages using $pull with the correct field structure
-        const updateResult = await Page.updateMany(
+        await Page.updateMany(
             { user: isUser._id },
-            { $pull: { links: { _id: deletedShort._id } } }
+            { $pull: { links: { short: deletedShort._id } } }
         );
 
-        console.log(`Updated ${updateResult.modifiedCount} pages, removed link references`);
-
-        // Also delete associated click records for cleanup
         await Click.deleteMany({ link: deletedShort._id });
 
-        res.status(StatusCodes.OK).send({ message: "Short deleted!" });
+        res.status(StatusCodes.OK).json({ message: "Short deleted!" });
     } catch (err) {
         console.error("Delete URL error:", err);
         res
             .status(StatusCodes.BAD_REQUEST)
-            .send({ message: "Something went wrong!" });
+            .json({ message: "Something went wrong!" });
     }
 };
 
@@ -358,12 +314,12 @@ const getClicks = async (req: any, res: Response) => {
     const user = req.user;
 
     try {
-        const clicks = await Click.find({user: user._id});
-        return res.status(StatusCodes.OK).json({clicks});
+        const clicks = await Click.find({ user: user._id });
+        return res.status(StatusCodes.OK).json({ clicks });
     } catch (err) {
         res
             .status(StatusCodes.BAD_REQUEST)
-            .send({message: "Something went wrong!"});
+            .json({ message: "Something went wrong!" });
     }
 };
 
@@ -377,14 +333,12 @@ const getUserLimits = async (req: any, res: Response) => {
             });
         }
 
-        // Get current link count
-        const linkCount = await Short.countDocuments({user: user._id});
+        const linkCount = await Short.countDocuments({ user: user._id });
 
         let maxLinks = user.max_link || 5;
         let planName = "Free";
         let subscriptionStatus = "inactive";
 
-        // Check Stripe subscription if user has stripe_account_id
         if (user.stripe_account_id) {
             try {
                 const subscriptions = await stripe.subscriptions.list({
@@ -400,7 +354,6 @@ const getUserLimits = async (req: any, res: Response) => {
                     const priceAmount = subscription.items.data[0]?.price?.unit_amount || 0;
                     const priceInDollars = priceAmount / 100;
 
-                    // Determine plan based on price
                     if (priceInDollars === 10) {
                         maxLinks = 100;
                         planName = "Pro";
@@ -409,9 +362,8 @@ const getUserLimits = async (req: any, res: Response) => {
                         planName = "Premium";
                     }
 
-                    // Update user's cached limit if different
                     if (user.max_link !== maxLinks) {
-                        await User.findByIdAndUpdate(user._id, {max_link: maxLinks});
+                        await User.findByIdAndUpdate(user._id, { max_link: maxLinks });
                     }
                 }
             } catch (stripeError) {
@@ -440,9 +392,8 @@ const getUserLimits = async (req: any, res: Response) => {
     }
 };
 
-export {create, getUrls, editUrl, visitUrl, getUrl, deleteUrl, getClicks, getUserLimits};
+export { create, getUrls, editUrl, visitUrl, getUrl, deleteUrl, getClicks, getUserLimits };
 
-// Helper functions for better data extraction
 const extractBrowser = (userAgent: string): string => {
     if (userAgent.includes('Chrome')) return 'Chrome';
     if (userAgent.includes('Firefox')) return 'Firefox';
@@ -459,11 +410,4 @@ const extractOS = (userAgent: string): string => {
     if (userAgent.includes('Android')) return 'Android';
     if (userAgent.includes('iOS')) return 'iOS';
     return 'Other';
-};
-
-const generateSessionId = (req: Request): string => {
-    // Generate a simple session identifier for tracking unique visits
-    const ip = req.socket.remoteAddress || '';
-    const ua = req.headers["user-agent"] || '';
-    return require('crypto').createHash('md5').update(ip + ua + Date.now()).digest('hex').substring(0, 16);
 };

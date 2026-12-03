@@ -1,5 +1,6 @@
 import mongoose, { Document, ObjectId } from "mongoose";
 import { nanoid } from "nanoid";
+import bcrypt from "bcrypt";
 
 interface IShort extends Document {
   longUrl: string;
@@ -14,14 +15,6 @@ interface IShort extends Document {
   expired_in: Date | undefined;
   createdAt: Date;
   updatedAt: Date;
-  metadata: {
-    time: Date;
-    ipAddress: string | undefined;
-    userAgent: string | undefined;
-    referer: string | undefined;
-    country: string;
-    isMobile: boolean;
-  }[];
 }
 
 const ShortSchema = new mongoose.Schema<IShort>(
@@ -39,26 +32,31 @@ const ShortSchema = new mongoose.Schema<IShort>(
     expired_in: { type: Date },
     totalClicks: { type: Number, default: 0 },
     lastClick: { type: Date },
-    metadata: [
-      {
-        time: { type: Date },
-        ipAddress: { type: String },
-        userAgent: { type: String },
-        referer: { type: String },
-        country: { type: String },
-        isMobile: { type: Boolean, default: false },
-      },
-    ],
   },
   {
     timestamps: true,
   }
 );
 
-ShortSchema.pre("save", function () {
-  if (this.isModified("short")) return;
-  const ID = nanoid(8);
-  this.short = ID;
+// Indexes for performance
+ShortSchema.index({ short: 1 }, { unique: true });
+ShortSchema.index({ user: 1 });
+ShortSchema.index({ guest: 1 });
+ShortSchema.index({ expired_in: 1 });
+
+ShortSchema.pre("save", async function (next) {
+  // Generate short code only if not provided
+  if (!this.short) {
+    this.short = nanoid(8);
+  }
+
+  // Hash password if modified
+  if (this.isModified("password") && this.password) {
+    const salt = await bcrypt.genSalt(10);
+    this.password = await bcrypt.hash(this.password, salt);
+  }
+
+  next();
 });
 
 const Short = mongoose.model("Short", ShortSchema);
