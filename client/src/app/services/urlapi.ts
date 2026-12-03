@@ -36,6 +36,8 @@ export interface Url {
   totalClicks?: number;
   lastClick?: Date;
   metadata: Metadata[];
+  createdAt?: string | Date;
+  updatedAt?: string | Date;
   _id: string;
   __v: number;
 }

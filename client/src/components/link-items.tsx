@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useGetUrlsQuery } from "../app/services/urlapi";
 import LinkCard from "./link-card";
 import { useUserPlan } from "./layout/admin-layout";
+import { LuLink2 } from "react-icons/lu";
 
 const LinkItems = () => {
   const plan = useUserPlan();
@@ -38,11 +39,11 @@ const LinkItems = () => {
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-2">
+      <div className="space-y-2.5">
         {[1, 2, 3].map((i) => (
           <div
             key={i}
-            className="h-[68px] animate-pulse rounded-lg border border-border bg-muted/40"
+            className="h-[68px] animate-pulse rounded-xl border border-border bg-muted/30"
           />
         ))}
       </div>
@@ -51,17 +52,18 @@ const LinkItems = () => {
 
   if (!data?.urls?.length) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-16 text-center">
-        <p className="text-sm text-muted-foreground">No links yet.</p>
+      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-14 text-center">
+        <LuLink2 size={20} className="mb-2 text-muted-foreground/70" />
+        <p className="text-sm font-medium text-foreground">No links yet</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Create your first short link to get started.
+          Click New link above to shorten and track your first URL.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="space-y-2.5">
       {data.urls.map((url) => (
         <LinkCard key={url._id} url={url} plan={plan.plan!} />
       ))}

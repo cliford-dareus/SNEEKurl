@@ -32,7 +32,7 @@ const AdminLayout = () => {
   const plan = data?.subscription?.data[0]?.plan.metadata.name ?? "free";
 
   useEffect(() => {
-    SIDEBAR_LINKS.map((link, index) => {
+    SIDEBAR_LINKS.forEach((link, index) => {
       if (link.slug === pathname) {
         setActiveIndex(index);
       }
@@ -40,25 +40,51 @@ const AdminLayout = () => {
   }, [pathname]);
 
   return (
-    <div className="relative min-h-screen bg-background">
+    <div className="min-h-screen bg-background text-foreground">
       <Header isActive={true} plan={plan} />
-      <main className="mx-auto max-w-6xl overflow-hidden px-4 pt-16 sm:px-6">
-        <DashboardTopInterface pathname={pathname} />
-        <div className="flex h-[calc(100vh_-_180px)] flex-col-reverse gap-6 md:flex-row">
-          <aside className="flex w-full flex-col gap-4 md:max-w-[220px]">
-            <nav className="hidden md:block">
-              <ul className="flex flex-col gap-0.5">
+
+      <div className="mx-auto max-w-7xl px-4 pb-16 pt-20 sm:px-6 lg:px-8">
+        {/* Mobile Workspace Navigation */}
+        <nav
+          aria-label="Workspace navigation"
+          className="mb-5 flex items-center gap-1 overflow-x-auto border-b border-border pb-3 md:hidden no-scrollbar"
+        >
+          {SIDEBAR_LINKS.map((link, index) => (
+            <NavLink
+              key={link.id}
+              to={link.slug}
+              onClick={() => setActiveIndex(index)}
+              className={({ isActive }) =>
+                classNames(
+                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm transition-colors",
+                  isActive
+                    ? "bg-muted font-medium text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                )
+              }
+            >
+              <link.icon size={15} className="shrink-0" />
+              <span>{link.name}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="flex flex-col gap-8 md:flex-row lg:gap-10">
+          {/* Desktop Sidebar */}
+          <aside className="hidden w-52 shrink-0 md:sticky md:top-20 md:flex md:flex-col md:justify-between md:self-start md:gap-6">
+            <nav aria-label="Sidebar navigation">
+              <ul className="flex flex-col gap-1">
                 {SIDEBAR_LINKS.map((link, index) => (
-                  <li key={link.id} className="relative">
+                  <li key={link.id}>
                     <NavLink
                       onClick={() => setActiveIndex(index)}
                       to={link.slug}
                       className={({ isActive }) =>
                         classNames(
-                          "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
+                          "flex w-full items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors duration-150",
                           isActive
-                            ? "bg-primary/10 font-medium text-primary"
-                            : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                            ? "bg-muted font-medium text-foreground"
+                            : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                         )
                       }
                     >
@@ -73,7 +99,7 @@ const AdminLayout = () => {
                             <NavLink
                               className={({ isActive }) =>
                                 classNames(
-                                  "flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm transition-colors",
+                                  "flex items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm transition-colors",
                                   isActive
                                     ? "font-medium text-primary"
                                     : "text-muted-foreground hover:text-foreground"
@@ -82,7 +108,7 @@ const AdminLayout = () => {
                               onClick={() => setSub_Active(i)}
                               to={sub_link.slug}
                             >
-                              <sub_link.icon size={14} />
+                              <sub_link.icon size={14} className="shrink-0" />
                               <span>{sub_link.name}</span>
                             </NavLink>
                           </li>
@@ -93,14 +119,19 @@ const AdminLayout = () => {
                 ))}
               </ul>
             </nav>
+
             <LinkLimitsDisplay />
           </aside>
 
-          <div className="min-w-0 flex-1 overflow-y-auto no-scrollbar">
-            <Outlet context={{ plan } as ContextType} />
-          </div>
+          {/* Main Workspace Viewport */}
+          <main className="min-w-0 flex-1">
+            <DashboardTopInterface pathname={pathname} />
+            <div className="mt-6">
+              <Outlet context={{ plan, sub_active } as ContextType} />
+            </div>
+          </main>
         </div>
-      </main>
+      </div>
     </div>
   );
 };
