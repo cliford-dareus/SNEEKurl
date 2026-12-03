@@ -39,9 +39,7 @@ const WebsiteList = ({ element }: WebsiteListProps) => {
         className="relative flex w-full flex-col transition-all"
       >
         <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Links
-          </h3>
+          <h3 className="text-xs font-medium text-muted-foreground">Links</h3>
         </div>
         <LinkContainer
           items={state.editor.pageLinks || []}

@@ -1,129 +1,129 @@
-import React, {Dispatch, SetStateAction} from "react";
+import { Dispatch, SetStateAction } from "react";
 import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    DialogDescription,
-    DialogFooter,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
 } from "../ui/dialog";
-import Label from "../ui/label";
 import Input from "../ui/Input";
-import {Controller, SubmitHandler, useForm} from "react-hook-form";
-import {Button} from "../ui/button";
-import {useShortenUrlMutation} from "../../app/services/urlapi";
-import {toast} from "react-toastify";
-import {BsSave} from "react-icons/bs";
+import { Controller, SubmitHandler, useForm } from "react-hook-form";
+import { Button } from "../ui/button";
+import { useShortenUrlMutation } from "../../app/services/urlapi";
+import { toast } from "react-toastify";
 
 type Props = {
-    setAddLinkActive: Dispatch<SetStateAction<boolean>>;
-    addLinkActive: boolean;
+  setAddLinkActive: Dispatch<SetStateAction<boolean>>;
+  addLinkActive: boolean;
 };
 
 type CreateLinkProp = {
-    longUrl: string;
-    "back-half": string;
-    password: string;
+  longUrl: string;
+  "back-half": string;
+  password: string;
 };
-const CreateLinkModal = ({addLinkActive, setAddLinkActive}: Props) => {
-    const [attemptShort] = useShortenUrlMutation();
-    const {control, handleSubmit, reset} = useForm<CreateLinkProp>();
 
-    const handleCreateLink: SubmitHandler<CreateLinkProp> = async (dataform) => {
-        try {
-            await attemptShort(dataform).unwrap();
-            toast.success("Link created successfully");
-            setAddLinkActive(false);
-            reset();
-        } catch (e) {
-            if (typeof e === "object" && e !== null && "status" in e && (e as any).status === 402) {
-                toast.error("Please upgrade your plan to create more links");
-                return;
-            }
-            toast.error("Link creation failed");
-        }
-    };
+const CreateLinkModal = ({ addLinkActive, setAddLinkActive }: Props) => {
+  const [attemptShort, { isLoading }] = useShortenUrlMutation();
+  const { control, handleSubmit, reset } = useForm<CreateLinkProp>({
+    defaultValues: {
+      longUrl: "",
+      "back-half": "",
+      password: "",
+    },
+  });
 
-    return (
-        <Dialog open={addLinkActive} onOpenChange={setAddLinkActive}>
-            <DialogContent>
-                <DialogHeader>
-                    <div className="flex items-center gap-3">
-                        <svg
-                            width="40"
-                            height="40"
-                            viewBox="0 0 200 250"
-                            fill="none"
-                            xmlns="http://www.w3.org/2000/svg"
-                        >
-                            <path
-                                d="M0 62.5V200L62.5 250V112.5H137.5V200L200 250V112.5L87.5 0V62.5H0Z"
-                                fill="currentColor"
-                            />
-                        </svg>
-                        <div>
-                            <DialogTitle>Create New Link</DialogTitle>
-                            <DialogDescription className="text-zinc-400">Shorten your URL and customize it</DialogDescription>
-                        </div>
-                    </div>
-                </DialogHeader>
+  const handleCreateLink: SubmitHandler<CreateLinkProp> = async (dataform) => {
+    try {
+      await attemptShort(dataform).unwrap();
+      toast.success("Link created");
+      setAddLinkActive(false);
+      reset();
+    } catch (e) {
+      if (
+        typeof e === "object" &&
+        e !== null &&
+        "status" in e &&
+        (e as any).status === 402
+      ) {
+        toast.error("Please upgrade your plan to create more links");
+        return;
+      }
+      toast.error("Link creation failed");
+    }
+  };
 
-                <div className="px-6 py-4">
-                    <form onSubmit={handleSubmit(handleCreateLink)} className="space-y-4">
-                        <div className="flex flex-col gap-4">
-                            <div>
-                                <Label classnames="block text-sm text-zinc-400 mb-1 ml-1">Destination Url</Label>
-                                <Controller
-                                    name="longUrl"
-                                    control={control}
-                                    render={({field, fieldState}) => (
-                                        <Input
-                                            {...field}
-                                            placeholder="https://"
-                                            pattern="^(https?://)?([a-zA-Z0-9]([a-zA-Z0-9\-].*[a-zA-Z0-9])?\.)+[a-zA-Z].*$"
-                                            title="Must be valid URL"
-                                            error={fieldState.error?.message}
-                                        />
-                                    )}
-                                />
-                            </div>
+  return (
+    <Dialog open={addLinkActive} onOpenChange={setAddLinkActive}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>New short link</DialogTitle>
+          <DialogDescription>
+            Enter a destination URL and an optional custom slug.
+          </DialogDescription>
+        </DialogHeader>
 
-                            <div>
-                                <Label classnames="block text-sm text-zinc-400 mb-1 ml-1">Short Url</Label>
-                                <div className="flex items-center gap-2">
-                                    <div className="rounded-full bg-accent px-2 py-1">
-                                        sneek.co/
-                                    </div>
-                                    <Controller
-                                        name="back-half"
-                                        control={control}
-                                        render={({field, fieldState}) => (
-                                            <Input
-                                                {...field}
-                                                placeholder="Enter a back-half(Optional)"
-                                                error={fieldState.error?.message}
-                                            />
-                                        )}
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                    </form>
-                </div>
+        <form onSubmit={handleSubmit(handleCreateLink)} className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">
+              Destination URL
+            </label>
+            <Controller
+              name="longUrl"
+              control={control}
+              rules={{ required: "Destination URL is required" }}
+              render={({ field, fieldState }) => (
+                <Input
+                  {...field}
+                  placeholder="https://example.com/your-page"
+                  pattern="^(https?://)?([a-zA-Z0-9]([a-zA-Z0-9\-].*[a-zA-Z0-9])?\.)+[a-zA-Z].*$"
+                  title="Must be valid URL"
+                  error={fieldState.error?.message}
+                />
+              )}
+            />
+          </div>
 
-                <DialogFooter>
-                    <button
-                        type="submit"
-                        onClick={handleSubmit(handleCreateLink)}
-                        className="w-full py-4 rounded-2xl bg-white text-black font-bold flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98] transition-all"
-                    >
-                        <BsSave className="w-5 h-5"/>
-                        Create Link
-                    </button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">
+              Custom slug <span className="font-normal">(optional)</span>
+            </label>
+            <div className="flex h-9 items-center overflow-hidden rounded-md border border-input bg-transparent focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1">
+              <span className="flex h-full items-center border-r border-input bg-muted/50 px-3 font-mono text-xs text-muted-foreground">
+                sneek.co/
+              </span>
+              <Controller
+                name="back-half"
+                control={control}
+                render={({ field }) => (
+                  <input
+                    {...field}
+                    placeholder="my-link"
+                    className="h-full min-w-0 flex-1 bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+                  />
+                )}
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setAddLinkActive(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={isLoading}>
+              {isLoading ? "Creating..." : "Create link"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 };
 
 export default CreateLinkModal;

@@ -1,167 +1,176 @@
-import React, {Dispatch, SetStateAction, useState} from "react";
+import { Dispatch, SetStateAction, useState } from "react";
 import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    DialogDescription,
-    DialogFooter,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
 } from "../ui/dialog";
-import {Url, useEditUrlMutation} from "../../app/services/urlapi";
-import {Controller, SubmitHandler, useForm} from "react-hook-form";
+import { Url, useEditUrlMutation } from "../../app/services/urlapi";
+import { Controller, SubmitHandler, useForm } from "react-hook-form";
 import Input from "../ui/Input";
-import {getSiteUrl} from "../../Utils/getSiteUrl";
-import {Button} from "../ui/button";
+import { getSiteUrl } from "../../Utils/getSiteUrl";
+import { Button } from "../ui/button";
 import Switch from "../ui/switch";
 import PasswordEditSection from "./password-edit-section";
-import Label from "../ui/label";
-import {useAppSelector} from "../../app/hook";
-import {selectCurrentUser} from "../../features/auth/authslice";
-import {toast} from "react-toastify";
-import {BsSave} from "react-icons/bs";
+import { useAppSelector } from "../../app/hook";
+import { selectCurrentUser } from "../../features/auth/authslice";
+import { toast } from "react-toastify";
+import { LuLink2 } from "react-icons/lu";
 
 type Props = {
-    url: Url;
-    editActive: boolean;
-    setEditActive: Dispatch<SetStateAction<boolean>>;
-    plan: string;
+  url: Url;
+  editActive: boolean;
+  setEditActive: Dispatch<SetStateAction<boolean>>;
+  plan: string;
 };
 
-const EditLinkModal = ({url, editActive, setEditActive, plan}: Props) => {
-    const {
-        control,
-        register,
-        handleSubmit,
-        setValue,
-        formState: {errors},
-    } = useForm({
-        defaultValues: url,
-    });
-    const user = useAppSelector(selectCurrentUser);
-    const [shareable, setIsShareable] = useState(url.isShareable);
-    const [editShort, {isLoading, isError}] = useEditUrlMutation();
+const EditLinkModal = ({ url, editActive, setEditActive, plan }: Props) => {
+  const { control, register, handleSubmit, setValue } = useForm({
+    defaultValues: url,
+  });
+  const user = useAppSelector(selectCurrentUser);
+  const [shareable, setIsShareable] = useState(url.isShareable);
+  const [faviconError, setFaviconError] = useState(false);
+  const [editShort, { isLoading }] = useEditUrlMutation();
 
-    const handleLinkUpdate: SubmitHandler<Url> = async (formData) => {
-        const {longUrl, _id, short, favorite, password, isShareable} = formData;
-        if (!(user.user.username !== "Guest" && plan !== "free")) {
-            return;
-        }
-        try {
-            await editShort({
-                id: _id,
-                longUrl,
-                short,
-                favorite,
-                password,
-                isShareable,
-            }).unwrap();
-            toast.success("Link updated successfully");
-            setEditActive(false);
-        } catch (error) {
-            toast.error("Link update failed");
-        }
-    };
+  const canEditAdvanced = user.user.username !== "Guest" && plan !== "free";
+  const domain = getSiteUrl(url.longUrl);
 
-    return (
-        <Dialog open={editActive} onOpenChange={setEditActive}>
-            <DialogContent>
-                <DialogHeader>
-                    <div className="flex items-center gap-3">
-                        <img
-                            src={`http://www.google.com/s2/favicons?domain=${getSiteUrl(url.longUrl)}`}
-                            className="w-8 h-8 rounded"
-                            alt="Site favicon"
-                        />
-                        <div>
-                            <DialogTitle>Edit Link</DialogTitle>
-                            <DialogDescription className="text-foreground/50">
-                                Editing sneek.co/{url.short}
-                            </DialogDescription>
-                        </div>
-                    </div>
-                </DialogHeader>
+  const handleLinkUpdate: SubmitHandler<Url> = async (formData) => {
+    const { longUrl, _id, short, favorite, password } = formData;
+    try {
+      await editShort({
+        id: _id,
+        longUrl,
+        short,
+        favorite,
+        password,
+        isShareable: shareable,
+      }).unwrap();
+      toast.success("Link updated");
+      setEditActive(false);
+    } catch {
+      toast.error("Failed to update link");
+    }
+  };
 
-                <div className="px-6 py-4">
-                    <form
-                        onSubmit={handleSubmit(handleLinkUpdate)}
-                    >
-                        <div className="flex flex-col gap-4 pt-8">
-                            <div>
-                                <Label classnames="block text-xs text-zinc-400 mb-1 ml-1">Destination Url</Label>
-                                <Controller
-                                    name="longUrl"
-                                    control={control}
-                                    render={({field, fieldState}) => (
-                                        <Input
-                                            {...field}
-                                            placeholder="https://"
-                                            pattern="^(https?://)?([a-zA-Z0-9]([a-zA-Z0-9\-].*[a-zA-Z0-9])?\.)+[a-zA-Z].*$"
-                                            title="Must be valid URL"
-                                            error={fieldState.error?.message}
-                                        />
-                                    )}
-                                />
-                            </div>
+  return (
+    <Dialog open={editActive} onOpenChange={setEditActive}>
+      <DialogContent>
+        <DialogHeader>
+          <div className="flex items-center gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40 text-muted-foreground">
+              {!faviconError && domain ? (
+                <img
+                  src={`https://www.google.com/s2/favicons?domain=${domain}&sz=64`}
+                  className="size-4 rounded-sm"
+                  referrerPolicy="no-referrer"
+                  alt=""
+                  onError={() => setFaviconError(true)}
+                />
+              ) : (
+                <LuLink2 size={15} />
+              )}
+            </div>
+            <div className="min-w-0">
+              <DialogTitle>Edit link</DialogTitle>
+              <DialogDescription className="truncate font-mono">
+                sneek.co/{url.short}
+              </DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
 
-                            <div>
-                                <Label classnames="block text-xs text-zinc-400 mb-1 ml-1">Short Url</Label>
-                                <div className="flex items-center gap-2">
-                                    <div className="rounded-full bg-accent px-2 py-1">
-                                        sneek.co/
-                                    </div>
-                                    <Controller
-                                        name="short"
-                                        control={control}
-                                        render={({field, fieldState}) => (
-                                            <Input
-                                                {...field}
-                                                placeholder="Enter a back-half(Optional)"
-                                                error={fieldState.error?.message}
-                                            />
-                                        )}
-                                    />
-                                </div>
-                            </div>
+        <form onSubmit={handleSubmit(handleLinkUpdate)} className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">
+              Destination URL
+            </label>
+            <Controller
+              name="longUrl"
+              control={control}
+              render={({ field, fieldState }) => (
+                <Input
+                  {...field}
+                  placeholder="https://"
+                  pattern="^(https?://)?([a-zA-Z0-9]([a-zA-Z0-9\-].*[a-zA-Z0-9])?\.)+[a-zA-Z].*$"
+                  title="Must be valid URL"
+                  error={fieldState.error?.message}
+                />
+              )}
+            />
+          </div>
 
-                            <div className="my-4 border-t border-b py-4 text-center text-foreground/50">
-                                Optionals
-                            </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">
+              Short slug
+            </label>
+            <div className="flex h-9 items-center overflow-hidden rounded-md border border-input bg-transparent focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1">
+              <span className="flex h-full items-center border-r border-input bg-muted/50 px-3 font-mono text-xs text-muted-foreground">
+                sneek.co/
+              </span>
+              <Controller
+                name="short"
+                control={control}
+                render={({ field }) => (
+                  <input
+                    {...field}
+                    placeholder="custom-slug"
+                    className="h-full min-w-0 flex-1 bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+                  />
+                )}
+              />
+            </div>
+          </div>
 
-                            <PasswordEditSection
-                                control={control}
-                                password={url.password!}
-                                setvalue={setValue}
-                                plan={plan}
-                            />
-                            <div className="flex items-center justify-between">
-                                <p className="block text-xs text-foreground/50 mb-1 ml-1">isShareale</p>
-                                <Switch
-                                    label="isShareable"
-                                    register={register}
-                                    isChecked={shareable}
-                                    fn={setIsShareable}
-                                    disabled={
-                                        !(user.user.username !== "Guest" && plan !== "free")
-                                    }
-                                />
-                            </div>
-                        </div>
+          <div className="space-y-3 border-t border-border pt-4">
+            <p className="text-xs font-medium text-muted-foreground">
+              Options
+              {!canEditAdvanced && (
+                <span className="ml-1.5 font-normal">
+                  · Available on paid plans
+                </span>
+              )}
+            </p>
 
-                    </form>
-                </div>
-                <DialogFooter className="space-y-4">
-                    <Button
-                        type="submit"
-                        disabled={!(user.user.username !== undefined && plan !== "free")}
-                        className="w-full py-4 rounded-2xl bg-white text-black font-bold flex items-center justify-center gap-2 hover:bg-primary hover:text-primary-foreground hover:scale-[1.02] active:scale-[0.98] transition-all"
-                    >
-                        <BsSave className="w-5 h-5"/>
-                        Save Changes
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
+            <PasswordEditSection
+              control={control}
+              password={url.password!}
+              setvalue={setValue}
+              plan={plan}
+            />
+
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-foreground">Shareable link</span>
+              <Switch
+                label="isShareable"
+                register={register}
+                isChecked={shareable}
+                fn={setIsShareable}
+                disabled={!canEditAdvanced}
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setEditActive(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={isLoading}>
+              {isLoading ? "Saving..." : "Save changes"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 };
 
 export default EditLinkModal;

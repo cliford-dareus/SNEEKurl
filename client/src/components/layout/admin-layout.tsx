@@ -125,10 +125,14 @@ const AdminLayout = () => {
 
           {/* Main Workspace Viewport */}
           <main className="min-w-0 flex-1">
-            <DashboardTopInterface pathname={pathname} />
-            <div className="mt-6">
-              <Outlet context={{ plan, sub_active } as ContextType} />
-            </div>
+            {(pathname === "/overview" ||
+              pathname === "/links" ||
+              pathname === "/pages") && (
+              <div className="mb-6">
+                <DashboardTopInterface pathname={pathname} />
+              </div>
+            )}
+            <Outlet context={{ plan, sub_active } as ContextType} />
           </main>
         </div>
       </div>

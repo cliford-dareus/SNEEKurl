@@ -1,5 +1,5 @@
 import { EditorElement, useEditor } from "../../../../../../hooks/use-editor";
-import { BsTrash2 } from "react-icons/bs";
+import { LuTrash2 } from "react-icons/lu";
 import classNames from "classnames";
 import React from "react";
 
@@ -32,25 +32,21 @@ function ElementWrapper({ element, children, className }: Props) {
         width: element.styles.width || "100%",
         height: element.styles.height || "auto",
       }}
-      className={classNames(
-        "relative my-1",
-        className,
-        {
-          "outline outline-2 outline-primary rounded-md":
-            isSelected && !state.editor.liveMode,
-          "outline outline-1 outline-dashed outline-border rounded-md":
-            !state.editor.liveMode && !isSelected,
-        }
-      )}
+      className={classNames("group relative my-1.5 rounded-lg transition-all", className, {
+        "ring-2 ring-primary ring-offset-1 ring-offset-background":
+          isSelected && !state.editor.liveMode,
+        "hover:ring-1 hover:ring-border":
+          !state.editor.liveMode && !isSelected,
+      })}
       onClick={handleOnClickBody}
     >
       {isSelected && !state.editor.liveMode && (
-        <div className="absolute -left-px -top-5 rounded-t-md bg-primary px-1.5 py-0.5 text-[10px] font-medium text-primary-foreground">
-          {element.name}
+        <div className="absolute -top-6 left-0 z-20 flex items-center gap-1 rounded-md bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground shadow-sm">
+          <span>{element.name}</span>
         </div>
       )}
 
-      <div className="overflow-hidden rounded-md">{children}</div>
+      <div className="overflow-hidden rounded-lg">{children}</div>
 
       {isSelected &&
         !state.editor.liveMode &&
@@ -58,10 +54,10 @@ function ElementWrapper({ element, children, className }: Props) {
           <button
             type="button"
             onClick={handleDeleteElement}
-            className="absolute -right-px -top-5 rounded-t-md bg-destructive px-1.5 py-0.5 text-destructive-foreground"
-            aria-label="Delete"
+            className="absolute -top-6 right-0 z-20 inline-flex size-5 items-center justify-center rounded-md bg-destructive text-destructive-foreground shadow-sm transition-opacity hover:opacity-90"
+            aria-label="Delete block"
           >
-            <BsTrash2 size={11} />
+            <LuTrash2 size={11} />
           </button>
         )}
     </div>

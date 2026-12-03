@@ -1,109 +1,158 @@
-import React, {useCallback, useEffect, useMemo, useState} from "react";
-import {LuChevronDown} from "react-icons/lu";
-import {UseFormSetValue} from "react-hook-form";
-import {CreateLinkInBioProp} from "../modals/create-link-in-bio-modal";
-import {useGetUrlsQuery} from "../../app/services/urlapi";
+import React, { useEffect, useMemo, useState } from "react";
+import { LuCheck, LuChevronDown, LuX } from "react-icons/lu";
+import { UseFormSetValue } from "react-hook-form";
+import { CreateLinkInBioProp } from "../modals/create-link-in-bio-modal";
+import { useGetUrlsQuery } from "../../app/services/urlapi";
 import Input from "./Input";
-import {getWebsiteName} from "../../Utils/getSiteUrl";
-
-type Props = {
-    setvalues: UseFormSetValue<CreateLinkInBioProp & { links: string[] }>;
-};
+import { getWebsiteName } from "../../Utils/getSiteUrl";
 
 const MultiSelect = ({
-                         setvalues,
-                     }: {
-    setvalues: UseFormSetValue<CreateLinkInBioProp & { links: {_id: string, url: string, name: string }[] }> | any;
-}): JSX.Element => {
-    const {data, isLoading} = useGetUrlsQuery({});
-    const [selectedItems, setSelectedItems] = useState<{_id: string, url: string, name: string }[]>([]);
-    const [searchTerm, setSearchTerm] = useState<string>("");
-    const [open, setOpen] = useState<boolean>(false);
-
-    const handleSelectChange = (item: string): void => {
-        if (!data) return;
-        const isSelected = data.urls.filter((i) => i._id === item)[0];
-        const isAlreadySelected = selectedItems.some((i) => i.url === isSelected.longUrl);
-        if (isAlreadySelected) return;
-        setSelectedItems((prevItems) => [...prevItems, {
-            _id: isSelected._id,
-            url: isSelected.longUrl,
-            name: getWebsiteName(isSelected.longUrl)!
-        }]);
-    };
-
-    const removeSelectUrl = () => {};
-
-    useEffect(() => {
-        setvalues("links", selectedItems);
-    }, [selectedItems, setvalues]);
-
-    const filterDate = useMemo(() => {
-        if (data?.urls && searchTerm) {
-            return data?.urls.filter((item) => item.longUrl.includes(searchTerm));
+  setvalues,
+}: {
+  setvalues:
+    | UseFormSetValue<
+        CreateLinkInBioProp & {
+          links: { _id: string; url: string; name: string }[];
         }
-        return data?.urls;
-    }, [data?.urls, searchTerm]);
+      >
+    | any;
+}): JSX.Element => {
+  const { data, isLoading } = useGetUrlsQuery({});
+  const [selectedItems, setSelectedItems] = useState<
+    { _id: string; url: string; name: string }[]
+  >([]);
+  const [searchTerm, setSearchTerm] = useState<string>("");
+  const [open, setOpen] = useState<boolean>(false);
 
-    const handleSearch = (e: React.ChangeEvent<HTMLInputElement>): void => {
-        setSearchTerm(e.target.value);
-    };
+  const toggleItem = (id: string): void => {
+    if (!data) return;
+    const found = data.urls.find((i) => i._id === id);
+    if (!found) return;
 
-    return (
-        <div className="relative">
-            <div
-                onClick={() => setOpen(!open)}
-                className="flex h-10 w-full items-center justify-between rounded-full bg-zinc-200 px-4 hover:ring-2 hover:ring-accent"
-            >
-                {selectedItems.length > 0 ? (
-                    <div className="flex items-center gap-2 overflow-hidden w-full">
-                        {selectedItems.map((item, index) => (
-                            <div
-                                key={index}
-                                className="cursor-pointer rounded-md bg-base-200 px-2 text-sm py-0.5 relative"
-                            >
-                                {item.name}
-                                <button
-                                    type="button"
-                                    // onClick={}
-                                    className="absolute right-0 top-0 rounded-full bg-red-500 p-1 text-white"
-                                >
-                                    &times;
-                                </button>
-                            </div>
-                        ))}
-                    </div>
-                ) : (
-                    <p>Select</p>
-                )}
-                <LuChevronDown/>
-            </div>
+    setSelectedItems((prev) => {
+      const exists = prev.some((i) => i._id === found._id);
+      if (exists) {
+        return prev.filter((i) => i._id !== found._id);
+      }
+      return [
+        ...prev,
+        {
+          _id: found._id,
+          url: found.longUrl,
+          name: getWebsiteName(found.longUrl) || found.short,
+        },
+      ];
+    });
+  };
 
-            <div className="relative bg-base-200 mt-4">
-                {open && (
-                    <div className="w-full h-[300px] p-4 overflow-y-scroll bg-base-200 no-scrollbar">
-                        <div className="relative mb-6">
-                            <Input
-                                className=""
-                                type="text"
-                                placeholder="Search"
-                                onChange={handleSearch}
-                            />
-                        </div>
-                        {!isLoading &&
-                            filterDate?.map((item, index) => (
-                                <div className="flex cursor-pointer items-center rounded-md border border-base-300 px-4 text-sm py-1 hover: hover:ring-2 hover:ring-primary mt-1"
-                                    key={index}
-                                    onClick={() => handleSelectChange(item._id)}
-                                >
-                                    {getWebsiteName(item.longUrl)}
-                                </div>
-                            ))}
-                    </div>
-                )}
-            </div>
-        </div>
+  const removeItem = (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    setSelectedItems((prev) => prev.filter((i) => i._id !== id));
+  };
+
+  useEffect(() => {
+    setvalues("links", selectedItems);
+  }, [selectedItems, setvalues]);
+
+  const filteredUrls = useMemo(() => {
+    const urls = data?.urls || [];
+    if (!searchTerm.trim()) return urls;
+    const term = searchTerm.toLowerCase();
+    return urls.filter(
+      (item) =>
+        item.longUrl.toLowerCase().includes(term) ||
+        item.short.toLowerCase().includes(term)
     );
+  }, [data?.urls, searchTerm]);
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        className="flex min-h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-1.5 text-left text-sm transition-colors hover:border-foreground/25"
+      >
+        {selectedItems.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {selectedItems.map((item) => (
+              <span
+                key={item._id}
+                className="inline-flex items-center gap-1 rounded bg-muted px-2 py-0.5 text-xs text-foreground"
+              >
+                <span className="max-w-[120px] truncate">{item.name}</span>
+                <span
+                  role="button"
+                  tabIndex={0}
+                  onClick={(e) => removeItem(e, item._id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      removeItem(e as any, item._id);
+                    }
+                  }}
+                  className="text-muted-foreground hover:text-foreground"
+                  aria-label={`Remove ${item.name}`}
+                >
+                  <LuX size={11} />
+                </span>
+              </span>
+            ))}
+          </div>
+        ) : (
+          <span className="text-xs text-muted-foreground">Select links...</span>
+        )}
+        <LuChevronDown
+          size={15}
+          className={`shrink-0 text-muted-foreground transition-transform ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div className="mt-1.5 rounded-lg border border-border bg-popover p-2 shadow-md">
+          <Input
+            type="text"
+            placeholder="Filter links..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="mb-2 h-8 text-xs"
+          />
+          <div className="max-h-44 space-y-0.5 overflow-y-auto">
+            {isLoading ? (
+              <p className="py-4 text-center text-xs text-muted-foreground">
+                Loading links...
+              </p>
+            ) : filteredUrls.length === 0 ? (
+              <p className="py-4 text-center text-xs text-muted-foreground">
+                No links available
+              </p>
+            ) : (
+              filteredUrls.map((item) => {
+                const selected = selectedItems.some((i) => i._id === item._id);
+                return (
+                  <button
+                    key={item._id}
+                    type="button"
+                    onClick={() => toggleItem(item._id)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
+                      selected
+                        ? "bg-primary/10 font-medium text-primary"
+                        : "text-foreground hover:bg-muted"
+                    }`}
+                  >
+                    <span className="truncate">
+                      {getWebsiteName(item.longUrl) || item.short}
+                    </span>
+                    {selected && <LuCheck size={13} className="shrink-0" />}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 };
 
 export default MultiSelect;

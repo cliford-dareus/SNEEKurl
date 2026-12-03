@@ -1,10 +1,10 @@
+import { useEffect, useState } from "react";
 import {
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "../../../../../ui/accordion";
 import Input from "../../../../../ui/Input";
-import { useState } from "react";
 import { useEditor } from "../../../../../../hooks/use-editor";
 import {
   Select,
@@ -15,7 +15,6 @@ import {
 } from "../../../../../ui/select";
 import { Tabs, TabsList, TabsTrigger } from "../../../../../ui/tabs";
 import { ColorPicker } from "../../../../../ui/color-picker";
-import { BsType } from "react-icons/bs";
 import {
   LuAlignCenter,
   LuAlignJustify,
@@ -24,6 +23,7 @@ import {
   LuCaseLower,
   LuCaseSensitive,
   LuCaseUpper,
+  LuType,
 } from "react-icons/lu";
 
 type Props = {
@@ -34,7 +34,13 @@ type Props = {
 const Typography = ({ handleOnChange, handleSelectChange }: Props) => {
   const { state } = useEditor();
   const styles = state.editor.selectedElement.styles || {};
-  const [inputColor, setInputColor] = useState(styles.color || "#ffffff");
+  const [inputColor, setInputColor] = useState(
+    (styles.color as string) || "#111827"
+  );
+
+  useEffect(() => {
+    setInputColor((styles.color as string) || "#111827");
+  }, [state.editor.selectedElement.id, styles.color]);
 
   return (
     <AccordionItem value="typography" className="border-border">
@@ -54,7 +60,7 @@ const Typography = ({ handleOnChange, handleSelectChange }: Props) => {
                 setInputColor(color);
               }}
               id="Color"
-              value={styles.color || "#ffffff"}
+              value={(styles.color as string) || "#111827"}
             />
             <Input
               id="color"
@@ -86,14 +92,16 @@ const Typography = ({ handleOnChange, handleSelectChange }: Props) => {
               value={styles.fontFamily || ""}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Select font" />
+                <SelectValue placeholder="Default" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="Arial">Arial</SelectItem>
-                <SelectItem value="Times New Roman">Times New Roman</SelectItem>
-                <SelectItem value="Helvetica">Helvetica</SelectItem>
+                <SelectItem value="Plus Jakarta Sans">
+                  Plus Jakarta Sans
+                </SelectItem>
+                <SelectItem value="JetBrains Mono">JetBrains Mono</SelectItem>
                 <SelectItem value="Inter">Inter</SelectItem>
-                <SelectItem value="Roboto">Roboto</SelectItem>
+                <SelectItem value="Poppins">Poppins</SelectItem>
+                <SelectItem value="Georgia">Georgia</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -115,7 +123,7 @@ const Typography = ({ handleOnChange, handleSelectChange }: Props) => {
                 <SelectItem value="300">Light</SelectItem>
                 <SelectItem value="400">Regular</SelectItem>
                 <SelectItem value="500">Medium</SelectItem>
-                <SelectItem value="600">Semi Bold</SelectItem>
+                <SelectItem value="600">Semi bold</SelectItem>
                 <SelectItem value="700">Bold</SelectItem>
               </SelectContent>
             </Select>
@@ -194,15 +202,15 @@ const Typography = ({ handleOnChange, handleSelectChange }: Props) => {
             Transform
           </label>
           <Tabs
-            value={styles.textTransform || "normal"}
+            value={styles.textTransform || "none"}
             onValueChange={(value: string) =>
               handleSelectChange(value, "textTransform")
             }
             className="w-full"
           >
             <TabsList className="grid w-full grid-cols-4">
-              <TabsTrigger value="normal" aria-label="Normal">
-                <BsType size={14} />
+              <TabsTrigger value="none" aria-label="Normal">
+                <LuType size={14} />
               </TabsTrigger>
               <TabsTrigger value="capitalize" aria-label="Capitalize">
                 <LuCaseSensitive size={14} />

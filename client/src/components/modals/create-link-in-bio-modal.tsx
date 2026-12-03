@@ -1,138 +1,161 @@
-import React, {Dispatch, SetStateAction, useState} from "react";
-import Label from "../ui/label";
+import { Dispatch, SetStateAction, useState } from "react";
 import Input from "../ui/Input";
-import {Button} from "../ui/button";
+import { Button } from "../ui/button";
 import Switch from "../ui/switch";
-import {Controller, SubmitHandler, useForm} from "react-hook-form";
-import {useCreatePageMutation} from "../../app/services/page";
-import {toast} from "react-toastify";
-import {Dialog,DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter} from "../ui/dialog";
+import { Controller, SubmitHandler, useForm } from "react-hook-form";
+import { useCreatePageMutation } from "../../app/services/page";
+import { toast } from "react-toastify";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "../ui/dialog";
 
 type Props = {
-    createLinkInBioActive: boolean;
-    setCreateLinkInBioActive: Dispatch<SetStateAction<boolean>>;
+  createLinkInBioActive: boolean;
+  setCreateLinkInBioActive: Dispatch<SetStateAction<boolean>>;
 };
 
 export type CreateLinkInBioProp = {
-    title: string;
-    description: string;
-    slug: string;
-    public: boolean;
+  title: string;
+  description: string;
+  slug: string;
+  public: boolean;
 };
+
 const CreateLinkInBioModal = ({
-                                  createLinkInBioActive,
-                                  setCreateLinkInBioActive,
-                              }: Props) => {
-    const [createLinkInBio] = useCreatePageMutation();
-    const [isChecked, setChecked] = useState(false);
-    const {register, handleSubmit, reset, control} = useForm<CreateLinkInBioProp>();
+  createLinkInBioActive,
+  setCreateLinkInBioActive,
+}: Props) => {
+  const [createLinkInBio, { isLoading }] = useCreatePageMutation();
+  const [isChecked, setChecked] = useState(false);
+  const { register, handleSubmit, reset, control } =
+    useForm<CreateLinkInBioProp>({
+      defaultValues: {
+        title: "",
+        description: "",
+        slug: "",
+        public: false,
+      },
+    });
 
-    const handleCreateLinkInBio: SubmitHandler<CreateLinkInBioProp> = async (
-        dataform
-    ) => {
-        try {
-            await createLinkInBio(dataform).unwrap();
-            toast.success("Page created successfully");
-            setCreateLinkInBioActive(false);
-            reset();
-        } catch (e) {
-            toast.error("Page creation failed");
-        }
-    };
+  const handleCreateLinkInBio: SubmitHandler<CreateLinkInBioProp> = async (
+    dataform
+  ) => {
+    try {
+      await createLinkInBio({ ...dataform, public: isChecked }).unwrap();
+      toast.success("Page created");
+      setCreateLinkInBioActive(false);
+      reset();
+      setChecked(false);
+    } catch {
+      toast.error("Failed to create page");
+    }
+  };
 
-    return (
-        <Dialog open={createLinkInBioActive} onOpenChange={setCreateLinkInBioActive}>
-            <DialogContent>
-                <DialogHeader>
-                    <div className="flex items-center gap-3">
-                        <svg
-                            width="40"
-                            height="40"
-                            viewBox="0 0 200 250"
-                            fill="none"
-                            xmlns="http://www.w3.org/2000/svg"
-                        >
-                            <path
-                                d="M0 62.5V200L62.5 250V112.5H137.5V200L200 250V112.5L87.5 0V62.5H0Z"
-                                fill="currentColor"
-                            />
-                        </svg>
-                        <div>
-                            <DialogTitle>Create New Link</DialogTitle>
-                            <DialogDescription className="text-zinc-400">Shorten your URL and customize it</DialogDescription>
-                        </div>
-                    </div>
-                </DialogHeader>
-                <div className="px-6 py-4">
-                    <form onSubmit={handleSubmit(handleCreateLinkInBio)}>
-                        <div className="flex flex-col gap-4">
-                            <div>
-                                <Label classnames="block text-sm text-zinc-400 mb-1 ml-1">Title</Label>
-                                <Controller
-                                    name="title"
-                                    control={control}
-                                    render={({field}) => (
-                                        <Input
-                                            {...field}
-                                            placeholder="Enter a title"
-                                        />
-                                    )}
-                                />
-                            </div>
+  return (
+    <Dialog open={createLinkInBioActive} onOpenChange={setCreateLinkInBioActive}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>New page</DialogTitle>
+          <DialogDescription>
+            Create a link-in-bio page to showcase your links.
+          </DialogDescription>
+        </DialogHeader>
 
-                            <div>
-                                <Label classnames="block text-sm text-zinc-400 mb-1 ml-1">Description</Label>
-                                <Controller
-                                    name="description"
-                                    control={control}
-                                    render={({field}) => (
-                                        <Input
-                                            {...field}
-                                            placeholder="Enter a description"
-                                        />
-                                    )}
-                                />
-                            </div>
+        <form
+          onSubmit={handleSubmit(handleCreateLinkInBio)}
+          className="space-y-4"
+        >
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">
+              Title
+            </label>
+            <Controller
+              name="title"
+              control={control}
+              rules={{ required: "Title is required" }}
+              render={({ field, fieldState }) => (
+                <Input
+                  {...field}
+                  placeholder="My links"
+                  error={fieldState.error?.message}
+                />
+              )}
+            />
+          </div>
 
-                            <div>
-                                <Label classnames="block text-sm text-zinc-400 mb-1 ml-1">Slug</Label>
-                                <Controller
-                                    name="slug"
-                                    control={control}
-                                    render={({field}) => (
-                                        <Input
-                                            {...field}
-                                            placeholder="Enter a slug"
-                                        />
-                                    )}
-                                />
-                            </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">
+              Description
+            </label>
+            <Controller
+              name="description"
+              control={control}
+              render={({ field }) => (
+                <Input {...field} placeholder="Short bio or tagline" />
+              )}
+            />
+          </div>
 
-                            <div className="flex items-center justify-between">
-                                <p className="block text-sm text-zinc-400 mb-1 ml-1">Public</p>
-                                <Switch
-                                    isChecked={isChecked}
-                                    fn={setChecked}
-                                    label={"public"}
-                                    register={register}
-                                />
-                            </div>
-                        </div>
-                    </form>
-                </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">
+              Page slug
+            </label>
+            <div className="flex h-9 items-center overflow-hidden rounded-md border border-input bg-transparent focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1">
+              <span className="flex h-full items-center border-r border-input bg-muted/50 px-3 font-mono text-xs text-muted-foreground">
+                /
+              </span>
+              <Controller
+                name="slug"
+                control={control}
+                rules={{ required: "Slug is required" }}
+                render={({ field }) => (
+                  <input
+                    {...field}
+                    placeholder="username"
+                    className="h-full min-w-0 flex-1 bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+                  />
+                )}
+              />
+            </div>
+          </div>
 
-                <DialogFooter>
-                    <button
-                        type="submit"
-                        onClick={handleSubmit(handleCreateLinkInBio)}
-                        className="w-full py-4 rounded-2xl bg-white text-black font-bold flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98] transition-all"
-                    >
-                        Create Page
-                    </button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
+          <div className="flex items-center justify-between border-t border-border pt-4">
+            <div>
+              <p className="text-xs font-medium text-foreground">Public page</p>
+              <p className="text-xs text-muted-foreground">
+                Allow anyone with the URL to view this page
+              </p>
+            </div>
+            <Switch
+              isChecked={isChecked}
+              fn={setChecked}
+              label="public"
+              register={register}
+            />
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setCreateLinkInBioActive(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={isLoading}>
+              {isLoading ? "Creating..." : "Create page"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 };
 
 export default CreateLinkInBioModal;

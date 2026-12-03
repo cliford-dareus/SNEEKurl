@@ -1,11 +1,9 @@
 import classNames from "classnames";
 import { useEditor } from "../../hooks/use-editor";
 import { useGetPageQuery } from "../../app/services/page";
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import EditorPage from "./editor-components/editor-element";
-import { motion } from "framer-motion";
-import { LuSparkles } from "react-icons/lu";
-import { defaultStyles } from "../../Utils/common";
+import { createEditorElement } from "./editor-components/editor-ui/element-factory";
 
 type Props = {
   pageId: string;
@@ -15,6 +13,7 @@ type Props = {
 const PageEditor = ({ pageId, liveMode }: Props) => {
   const { state, dispatch } = useEditor();
   const { data, isSuccess } = useGetPageQuery({ id: pageId });
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -37,12 +36,6 @@ const PageEditor = ({ pageId, liveMode }: Props) => {
   }, []);
 
   useEffect(() => {
-    if (liveMode) {
-      dispatch({ type: "TOGGLE_LIVE_MODE" });
-    }
-  }, [liveMode, dispatch]);
-
-  useEffect(() => {
     if (!isSuccess || !data) return;
 
     let elements = state.editor.elements;
@@ -63,6 +56,8 @@ const PageEditor = ({ pageId, liveMode }: Props) => {
     } catch {
       // keep default
     }
+
+    setAvatarFailed(false);
 
     dispatch({
       type: "LOAD_DATA",
@@ -95,7 +90,6 @@ const PageEditor = ({ pageId, liveMode }: Props) => {
     });
   };
 
-  // Fallback drop on the canvas — adds to the body if no nested container caught it
   const handleCanvasDragOver = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
@@ -106,87 +100,8 @@ const PageEditor = ({ pageId, liveMode }: Props) => {
     const componentType = e.dataTransfer.getData("componentType");
     if (!componentType) return;
 
-    // Only add if the event wasn't already handled by a container
-    // Containers stopPropagation, so this only fires for empty canvas space
-    const newId = crypto.randomUUID();
-    let elementDetails: any = null;
-
-    const base = { id: newId, styles: { ...defaultStyles } };
-
-    switch (componentType) {
-      case "link":
-        elementDetails = {
-          ...base,
-          name: "Link",
-          type: "link",
-          category: "Basic",
-          content: { innerText: "Visit my website", targetUrl: undefined, href: undefined },
-          styles: { ...defaultStyles, color: "#ffffff" },
-        };
-        break;
-      case "p":
-        elementDetails = {
-          ...base,
-          name: "Paragraph",
-          type: "p",
-          category: "Text",
-          content: { innerText: "Paragraph" },
-          styles: { color: "black", ...defaultStyles, fontSize: "1rem", lineHeight: "1.5" },
-        };
-        break;
-      case "image":
-        elementDetails = {
-          ...base,
-          name: "Image",
-          type: "image",
-          category: "Basic",
-          content: { imageUrl: undefined, altText: undefined },
-          styles: {},
-        };
-        break;
-      case "websiteList":
-        elementDetails = {
-          ...base,
-          name: "Website List",
-          type: "websiteList",
-          category: "Basic",
-          content: { links: [] },
-          styles: { ...defaultStyles },
-        };
-        break;
-      case "map":
-        elementDetails = {
-          ...base,
-          name: "Map",
-          type: "map",
-          category: "Basic",
-          content: { latitude: undefined, longitude: undefined },
-          styles: { ...defaultStyles },
-        };
-        break;
-      case "calendar":
-        elementDetails = {
-          ...base,
-          name: "Calendar",
-          type: "calendar",
-          category: "Basic",
-          content: { date: undefined },
-          styles: { ...defaultStyles },
-        };
-        break;
-      case "container":
-        elementDetails = {
-          ...base,
-          name: "Container",
-          type: "container",
-          category: "layout",
-          content: [],
-          styles: { ...defaultStyles },
-        };
-        break;
-      default:
-        return;
-    }
+    const elementDetails = createEditorElement(componentType);
+    if (!elementDetails) return;
 
     dispatch({
       type: "ADD_ELEMENT",
@@ -197,34 +112,76 @@ const PageEditor = ({ pageId, liveMode }: Props) => {
     });
   };
 
+  const displayName = data?.user?.username || data?.title || "Your Name";
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part: string) => part[0]?.toUpperCase())
+    .join("") || "SN";
+
+  const surfaceBg = state.editor.theme?.backgroundColor || "hsl(var(--background))";
+  const bodyElement = Array.isArray(state.editor.elements)
+    ? state.editor.elements.find((el) => el.id === "__body")
+    : undefined;
+  const hasBlocks =
+    Array.isArray(bodyElement?.content) && bodyElement.content.length > 0;
+
   return (
     <div
       className={classNames(
-        "flex h-full flex-col overflow-hidden bg-background text-foreground",
-        state.editor.liveMode && "bg-black text-white"
+        "flex h-full flex-col overflow-hidden bg-background text-foreground"
       )}
+      style={{
+        backgroundColor: state.editor.theme?.backgroundColor || undefined,
+        color: state.editor.theme?.textColor || undefined,
+      }}
       onClick={handleClick}
     >
       {/* Banner */}
       <div
-        className="relative flex h-[140px] w-full flex-col justify-between overflow-hidden"
+        className="relative flex h-[132px] w-full shrink-0 flex-col justify-between overflow-hidden"
         style={{
           background:
             state.editor.theme?.backgroundGradient ||
-            "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
+            "linear-gradient(135deg, #312e81 0%, #4f46e5 55%, #6366f1 100%)",
+          backgroundSize: state.editor.theme?.backgroundSize || undefined,
         }}
       >
-        <div className="pointer-events-none absolute inset-0 opacity-80">
-          <div className="absolute left-[-10%] top-[-30%] h-[130%] w-[80%] rounded-full bg-[radial-gradient(circle,rgba(99,102,241,0.4)_0%,transparent_70%)] blur-2xl" />
-          <div className="absolute right-[-10%] top-[10%] h-[120%] w-[70%] rounded-full bg-[radial-gradient(circle,rgba(124,58,237,0.45)_0%,transparent_60%)] blur-3xl" />
-        </div>
-
-        <div className="relative z-10 flex w-full items-center justify-between px-5 py-4">
+        <div className="relative z-10 flex w-full items-center justify-between px-5 pt-6">
           <div className="flex items-center gap-2">
-            <div className="rounded-md bg-white/15 p-1 backdrop-blur-sm">
-              <LuSparkles className="size-4 text-white" />
-            </div>
-            <span className="text-sm font-semibold tracking-tight text-white drop-shadow-sm">
+            <svg
+              viewBox="0 0 24 24"
+              className="size-4 text-white"
+              fill="none"
+              aria-hidden="true"
+            >
+              <rect
+                x="3"
+                y="3"
+                width="8"
+                height="8"
+                rx="2"
+                fill="currentColor"
+                fillOpacity="0.9"
+              />
+              <rect
+                x="13"
+                y="13"
+                width="8"
+                height="8"
+                rx="2"
+                fill="currentColor"
+                fillOpacity="0.65"
+              />
+              <path
+                d="M13 7h4a2 2 0 0 1 2 2v2M11 17H7a2 2 0 0 1-2-2v-2"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span className="text-xs font-semibold tracking-tight text-white/95">
               {state.editor.theme?.headerBrandName || "SNEEK"}
             </span>
           </div>
@@ -234,8 +191,8 @@ const PageEditor = ({ pageId, liveMode }: Props) => {
           <svg
             viewBox="0 0 1440 80"
             preserveAspectRatio="none"
-            className="block h-10 w-full"
-            style={{ fill: state.editor.theme?.backgroundColor || "#ffffff" }}
+            className="block h-9 w-full"
+            style={{ fill: surfaceBg }}
           >
             <path d="M0,80 Q720,10 1440,80 L1440,80 L0,80 Z" />
           </svg>
@@ -243,41 +200,42 @@ const PageEditor = ({ pageId, liveMode }: Props) => {
       </div>
 
       {/* Avatar + name */}
-      <div className="relative z-10 -mt-10 flex flex-col items-center px-4 pb-2">
+      <div className="relative z-10 -mt-10 flex shrink-0 flex-col items-center px-4 pb-2">
         <div
-          className="size-20 overflow-hidden rounded-full border-4 shadow-lg"
-          style={{
-            borderColor: state.editor.theme?.backgroundColor || "#ffffff",
-          }}
+          className="flex size-20 items-center justify-center overflow-hidden rounded-full border-4 bg-muted shadow-md"
+          style={{ borderColor: surfaceBg }}
         >
-          <img
-            src={data?.avatarUrl || "https://via.placeholder.com/160"}
-            alt=""
-            className="size-full object-cover"
-            referrerPolicy="no-referrer"
-          />
+          {data?.avatarUrl && !avatarFailed ? (
+            <img
+              src={data.avatarUrl}
+              alt={displayName}
+              className="size-full object-cover"
+              referrerPolicy="no-referrer"
+              onError={() => setAvatarFailed(true)}
+            />
+          ) : (
+            <span className="text-lg font-semibold tracking-tight text-foreground">
+              {initials}
+            </span>
+          )}
         </div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mt-3 text-center"
-        >
+        <div className="mt-2.5 text-center">
           <h1
-            className="text-xl font-bold tracking-tight"
+            className="text-lg font-semibold tracking-tight"
             style={{ color: data?.accentColor || "inherit" }}
           >
-            {data?.user?.username || "Your Name"}
+            {displayName}
           </h1>
           {data?.description && (
             <p
-              className="mt-1 max-w-[280px] text-xs leading-relaxed opacity-80"
-              style={{ color: data?.textColor || "inherit" }}
+              className="mt-1 max-w-[280px] text-xs leading-relaxed text-muted-foreground"
+              style={{ color: data?.textColor || undefined }}
             >
               {data.description}
             </p>
           )}
-        </motion.div>
+        </div>
       </div>
 
       {/* Blocks canvas — drop zone */}
@@ -287,15 +245,29 @@ const PageEditor = ({ pageId, liveMode }: Props) => {
         onDrop={handleCanvasDrop}
         className="flex-1 overflow-y-auto overflow-x-hidden"
       >
-        <div className="flex min-h-full flex-col items-center px-4 pb-8 pt-2">
-          {Array.isArray(state.editor.elements) &&
+        <div className="flex min-h-full flex-col items-center px-4 pb-6 pt-2">
+          {!hasBlocks && !state.editor.liveMode ? (
+            <div className="my-4 w-full rounded-lg border border-dashed border-border bg-muted/20 px-4 py-8 text-center">
+              <p className="text-xs font-medium text-foreground">
+                Your page is empty
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Click or drag blocks from the inspector to build your page.
+              </p>
+            </div>
+          ) : (
+            Array.isArray(state.editor.elements) &&
             state.editor.elements.map((childElement, index) => (
-              <EditorPage key={childElement.id || index} element={childElement} />
-            ))}
+              <EditorPage
+                key={childElement.id || index}
+                element={childElement}
+              />
+            ))
+          )}
 
           <div className="mt-auto w-full max-w-md pt-6 text-center">
-            <p className="text-[10px] uppercase tracking-widest text-muted-foreground opacity-50">
-              Powered by SNEEK
+            <p className="text-[11px] font-medium text-muted-foreground/60">
+              SNEEK
             </p>
           </div>
         </div>

@@ -1,60 +1,69 @@
-import {BsBodyText, BsBoxes, BsCalendar, BsImage, BsLink, BsMap, BsTextarea} from "react-icons/bs";
+import {
+  LuBox,
+  LuCalendar,
+  LuColumns,
+  LuImage,
+  LuLink2,
+  LuList,
+  LuMapPin,
+  LuType,
+} from "react-icons/lu";
 
 export const blocks = [
-    {
-        label: "Container",
-        id: "container",
-        group: "layout",
-        category: "Container",
-        icon: <BsBoxes className="text-xl"/>,
-    },
-    {
-        label: "2 Column",
-        id: "2Col",
-        group: "layout",
-        category: "Container",
-        icon: <BsBoxes className="text-xl"/>,
-    },
-    {
-        label: "Calendar",
-        id: "calendar",
-        group: "block",
-        category: "block",
-        icon: <BsCalendar className="text-xl"/>
-    },
-    {
-        label: "Link",
-        id: "link",
-        group: "block",
-        category: "block",
-        icon: <BsLink className="text-xl"/>
-    },
-    {
-        label: "Image",
-        id: "image",
-        group: "block",
-        category: "block",
-        icon: <BsImage className="text-xl"/>
-    },
-    {
-        label: "Website List",
-        id: "websiteList",
-        group: "block",
-        category: "block",
-        icon: <BsBodyText className="text-xl"/>
-    },
-    {
-        label: "Map",
-        id: "map",
-        group: "block",
-        category: "block",
-        icon: <BsMap className="text-xl"/>
-    },
-    {
-        label: "Text",
-        id: "p",
-        group: "block",
-        category: "block",
-        icon: <BsTextarea className="text-xl"/>
-    }
-]
+  {
+    label: "Container",
+    id: "container",
+    group: "layout",
+    category: "Container",
+    icon: <LuBox size={18} />,
+  },
+  {
+    label: "2 Columns",
+    id: "2Col",
+    group: "layout",
+    category: "Container",
+    icon: <LuColumns size={18} />,
+  },
+  {
+    label: "Link",
+    id: "link",
+    group: "block",
+    category: "block",
+    icon: <LuLink2 size={18} />,
+  },
+  {
+    label: "Text",
+    id: "p",
+    group: "block",
+    category: "block",
+    icon: <LuType size={18} />,
+  },
+  {
+    label: "Website list",
+    id: "websiteList",
+    group: "block",
+    category: "block",
+    icon: <LuList size={18} />,
+  },
+  {
+    label: "Image",
+    id: "image",
+    group: "block",
+    category: "block",
+    icon: <LuImage size={18} />,
+  },
+  {
+    label: "Calendar",
+    id: "calendar",
+    group: "block",
+    category: "block",
+    icon: <LuCalendar size={18} />,
+  },
+  {
+    label: "Map",
+    id: "map",
+    group: "block",
+    category: "block",
+    icon: <LuMapPin size={18} />,
+  },
+];

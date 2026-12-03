@@ -1,71 +1,101 @@
-import {Dispatch, SetStateAction, useState} from "react";
-import {DialogContent, DialogHeader, DialogTitle, DialogDescription, Dialog} from "../ui/dialog";
-import {Url} from "../../app/services/urlapi";
-import {getSiteUrl} from "../../Utils/getSiteUrl";
-import {QRCodeSVG} from "qrcode.react";
-import {useNavigate} from "react-router-dom";
-import {Button} from "../ui/button";
-import {API_URL} from "../../Utils/common";
+import { Dispatch, SetStateAction } from "react";
+import {
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+  Dialog,
+} from "../ui/dialog";
+import { Url } from "../../app/services/urlapi";
+import { QRCodeSVG } from "qrcode.react";
+import { useNavigate } from "react-router-dom";
+import { Button } from "../ui/button";
+import { API_URL } from "../../Utils/common";
+import { LuDownload, LuSlidersHorizontal } from "react-icons/lu";
 
-const URLs = API_URL || (typeof window !== "undefined" ? window.location.origin : "");
+const BASE_URL =
+  API_URL || (typeof window !== "undefined" ? window.location.origin : "");
 
 const EditQrModal = ({
-                         url,
-                         editQrActive,
-                         setQrActive,
-                     }: {
-    url: Url;
-    editQrActive: boolean;
-    setQrActive: Dispatch<SetStateAction<boolean>>;
+  url,
+  editQrActive,
+  setQrActive,
+}: {
+  url: Url;
+  editQrActive: boolean;
+  setQrActive: Dispatch<SetStateAction<boolean>>;
 }) => {
-    const [props, setProps] = useState(url);
-    const Navigate = useNavigate();
+  const navigate = useNavigate();
+  const qrValue = `${BASE_URL}/${url.short}`;
 
-    return (
+  const handleDownloadSvg = () => {
+    const svgEl = document.getElementById(`qr-svg-${url.short}`);
+    if (!svgEl) return;
+    const serializer = new XMLSerializer();
+    const source = serializer.serializeToString(svgEl);
+    const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = `sneek-${url.short}-qr.svg`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(blobUrl);
+  };
 
-        <Dialog open={editQrActive} onOpenChange={setQrActive}>
-            <DialogContent>
-                <DialogHeader>
-                    <div className="flex items-center gap-3">
-                        <svg
-                            width="40"
-                            height="40"
-                            viewBox="0 0 200 250"
-                            fill="none"
-                            xmlns="http://www.w3.org/2000/svg"
-                        >
-                            <path
-                                d="M0 62.5V200L62.5 250V112.5H137.5V200L200 250V112.5L87.5 0V62.5H0Z"
-                                fill="currentColor"
-                            />
-                        </svg>
-                        <div>
-                            <DialogTitle>Create New Link</DialogTitle>
-                            <DialogDescription className="text-zinc-400">Shorten your URL and customize
-                                it</DialogDescription>
-                        </div>
-                    </div>
-                </DialogHeader>
-                <div className="">
-                    <div className="px-4 pb-4">
-                        <QRCodeSVG
-                            id="qr-svg"
-                            className="w-full"
-                            size={200}
-                            value={`${URLs}/${url.short}`}
-                        />
-                    </div>
+  return (
+    <Dialog open={editQrActive} onOpenChange={setQrActive}>
+      <DialogContent className="sm:max-w-[380px]">
+        <DialogHeader>
+          <DialogTitle>QR code</DialogTitle>
+          <DialogDescription className="truncate font-mono">
+            sneek.co/{url.short}
+          </DialogDescription>
+        </DialogHeader>
 
-                    <div
-                        className="flex w-full flex-col items-center justify-center rounded-bl-lg rounded-br-lg p-4">
-                        <Button className="bg-primary" onClick={() => Navigate("/qr/customize")
-                        }>Customize</Button>
-                    </div>
-                </div>
-            </DialogContent>
-        </Dialog>
+        <div className="flex flex-col items-center justify-center py-2">
+          <div className="rounded-xl border border-border bg-white p-5">
+            <QRCodeSVG
+              id={`qr-svg-${url.short}`}
+              size={184}
+              value={qrValue}
+              level="M"
+            />
+          </div>
+          <p className="mt-3 max-w-full truncate text-xs text-muted-foreground">
+            {url.longUrl}
+          </p>
+        </div>
 
-    );
+        <DialogFooter className="sm:justify-between">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={handleDownloadSvg}
+          >
+            <LuDownload size={14} />
+            Download SVG
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => {
+              setQrActive(false);
+              navigate("/qr/customize");
+            }}
+          >
+            <LuSlidersHorizontal size={14} />
+            Customize
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 };
 
 export default EditQrModal;

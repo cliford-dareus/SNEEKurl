@@ -1,9 +1,9 @@
 import classNames from "classnames";
-import { BsTrash2 } from "react-icons/bs";
+import { LuTrash2 } from "react-icons/lu";
 import EditorPage from "../../../editor-element";
 import { useState } from "react";
 import { useEditor } from "../../../../../../hooks/use-editor";
-import { defaultStyles } from "../../../../../../Utils/common";
+import { createEditorElement } from "../../element-factory";
 
 type ContainerProps = { element: any };
 
@@ -21,159 +21,8 @@ const Container = ({ element }: ContainerProps) => {
     const componentType = e.dataTransfer.getData("componentType");
     if (!componentType) return;
 
-    const newId = crypto.randomUUID();
-
-    const base = {
-      id: newId,
-      styles: { ...defaultStyles },
-    };
-
-    let elementDetails: any = null;
-
-    switch (componentType) {
-      case "h1":
-      case "h2":
-      case "h3":
-      case "h4":
-      case "h5":
-      case "h6":
-        elementDetails = {
-          ...base,
-          name: `Heading ${componentType.charAt(1)}`,
-          type: componentType,
-          category: "Text",
-          content: { innerText: `Heading ${componentType.charAt(1)}` },
-          styles: {
-            color: "black",
-            ...defaultStyles,
-            fontSize:
-              componentType === "h1"
-                ? "2.5rem"
-                : componentType === "h2"
-                  ? "2rem"
-                  : componentType === "h3"
-                    ? "1.75rem"
-                    : componentType === "h4"
-                      ? "1.5rem"
-                      : componentType === "h5"
-                        ? "1.25rem"
-                        : "1rem",
-            fontWeight: componentType === "h1" || componentType === "h2" ? "700" : "600",
-            lineHeight: "1.2",
-            marginBottom: "0.5rem",
-          },
-        };
-        break;
-      case "p":
-        elementDetails = {
-          ...base,
-          name: "Paragraph",
-          type: componentType,
-          category: "Text",
-          content: { innerText: "Paragraph" },
-          styles: {
-            color: "black",
-            ...defaultStyles,
-            fontSize: "1rem",
-            lineHeight: "1.5",
-            marginBottom: "1rem",
-          },
-        };
-        break;
-      case "image":
-        elementDetails = {
-          ...base,
-          name: "Image",
-          type: componentType,
-          category: "Basic",
-          content: { imageUrl: undefined, altText: undefined },
-          styles: {},
-        };
-        break;
-      case "calendar":
-        elementDetails = {
-          ...base,
-          name: "Calendar",
-          type: componentType,
-          category: "Basic",
-          content: { date: undefined },
-          styles: { color: "#000000", ...defaultStyles, fontSize: "1rem", display: "flex" },
-        };
-        break;
-      case "websiteList":
-        elementDetails = {
-          ...base,
-          name: "Website List",
-          type: componentType,
-          category: "Basic",
-          content: { links: [] },
-          styles: { color: "inherit", ...defaultStyles },
-        };
-        break;
-      case "link":
-        elementDetails = {
-          ...base,
-          name: "Link",
-          type: componentType,
-          category: "Basic",
-          content: {
-            innerText: "Visit my website",
-            targetUrl: undefined,
-            href: undefined,
-          },
-          styles: { ...defaultStyles, color: "#ffffff" },
-        };
-        break;
-      case "map":
-        elementDetails = {
-          ...base,
-          name: "Map",
-          type: componentType,
-          category: "Basic",
-          content: { latitude: undefined, longitude: undefined },
-          styles: { ...defaultStyles },
-        };
-        break;
-      case "container":
-        elementDetails = {
-          ...base,
-          name: "Container",
-          type: "container",
-          category: "layout",
-          content: [],
-          styles: { ...defaultStyles },
-        };
-        break;
-      case "2Col":
-        elementDetails = {
-          ...base,
-          name: "Two Column",
-          type: "2Col",
-          category: "Container",
-          content: [
-            {
-              content: [],
-              id: crypto.randomUUID(),
-              name: "Container",
-              styles: { ...defaultStyles, width: "100%" },
-              type: "container",
-              category: "Container",
-            },
-            {
-              content: [],
-              id: crypto.randomUUID(),
-              name: "Container",
-              styles: { ...defaultStyles, width: "100%" },
-              type: "container",
-              category: "Container",
-            },
-          ],
-          styles: { ...defaultStyles, display: "flex" },
-        };
-        break;
-      default:
-        return;
-    }
+    const elementDetails = createEditorElement(componentType);
+    if (!elementDetails) return;
 
     dispatch({
       type: "ADD_ELEMENT",
@@ -209,73 +58,71 @@ const Container = ({ element }: ContainerProps) => {
     dispatch({ type: "DELETE_ELEMENT", payload: { elementDetails: element } });
   };
 
+  const isEmptyContainer =
+    type !== "__body" && Array.isArray(content) && content.length === 0;
+
   return (
     <div
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={classNames("relative group my-1", {
-        "max-w-full w-full no-scrollbar":
+      className={classNames("group relative my-1 rounded-lg transition-all", {
+        "w-full max-w-full no-scrollbar":
           (type === "container" || type === "2Col") && !styles?.width,
         "h-fit": type === "container" && !styles?.height,
-        "min-h-[120px] w-full": type === "__body",
-        "!h-screen !m-0 !rounded-none":
-          type === "__body" && state.editor.liveMode,
-        "flex flex-col md:!flex-row": type === "2Col",
-        "!w-full": type === "__body",
-
-        "outline outline-2 outline-primary":
+        "min-h-[80px] w-full": type === "__body",
+        "flex flex-col md:flex-row": type === "2Col",
+        "w-full": type === "__body",
+        "ring-2 ring-primary ring-offset-1 ring-offset-background":
           isSelected &&
           !state.editor.liveMode &&
-          state.editor.selectedElement.type !== "__body" &&
+          type !== "__body" &&
           !isDraggingOver,
-        "outline outline-2 outline-primary/60":
-          isSelected &&
+        "ring-2 ring-dashed ring-primary bg-primary/5": isDraggingOver,
+        "border border-dashed border-border p-1.5":
           !state.editor.liveMode &&
-          state.editor.selectedElement.type === "__body",
-        "outline outline-2 outline-dashed outline-primary": isDraggingOver,
-        "outline outline-1 outline-dashed outline-border":
-          !state.editor.liveMode && !isSelected && !isDraggingOver,
+          type !== "__body" &&
+          !isSelected &&
+          !isDraggingOver,
       })}
       style={{ width: styles?.width, height: styles?.height }}
       onClick={handleOnClickBody}
     >
-      <div
-        className={classNames(
-          "absolute -left-px -top-6 hidden cursor-default rounded-t-md bg-primary px-2 py-0.5 text-[10px] font-medium text-primary-foreground",
-          {
-            block: isSelected && !state.editor.liveMode,
-          }
-        )}
-      >
-        {name}
-      </div>
+      {isSelected && !state.editor.liveMode && type !== "__body" && (
+        <div className="absolute -top-6 left-0 z-20 rounded-md bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground shadow-sm">
+          {name}
+        </div>
+      )}
 
       <div
         style={{ ...styles, width: undefined, height: undefined }}
         className="h-full w-full"
       >
-        {Array.isArray(content) &&
+        {isEmptyContainer && !state.editor.liveMode ? (
+          <div className="flex min-h-[56px] items-center justify-center rounded-md border border-dashed border-border/80 bg-muted/20 px-3 py-2 text-center text-xs text-muted-foreground">
+            Drop blocks here
+          </div>
+        ) : (
+          Array.isArray(content) &&
           content.map((childElement: any) => (
             <EditorPage key={childElement.id} element={childElement} />
-          ))}
+          ))
+        )}
       </div>
 
-      {isSelected &&
-        !state.editor.liveMode &&
-        state.editor.selectedElement.type !== "__body" && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleDeleteElement();
-            }}
-            className="absolute -right-px -top-6 rounded-t-md bg-destructive px-2 py-0.5 text-destructive-foreground"
-            aria-label="Delete element"
-          >
-            <BsTrash2 size={12} />
-          </button>
-        )}
+      {isSelected && !state.editor.liveMode && type !== "__body" && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleDeleteElement();
+          }}
+          className="absolute -top-6 right-0 z-20 inline-flex size-5 items-center justify-center rounded-md bg-destructive text-destructive-foreground shadow-sm transition-opacity hover:opacity-90"
+          aria-label="Delete element"
+        >
+          <LuTrash2 size={11} />
+        </button>
+      )}
     </div>
   );
 };
