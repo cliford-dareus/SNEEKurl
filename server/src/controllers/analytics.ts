@@ -41,10 +41,18 @@ const getLinkAnalytics = async (req: any, res: Response) => {
         const startDate = new Date();
         startDate.setDate(startDate.getDate() - periodDays);
 
-        // Filter metadata by period
-        const periodMetadata = (shortUrl.metadata || []).filter(
-            item => new Date(item.time) >= startDate
-        );
+        // Filter click data by period
+        const periodMetadata = (await Click.find({
+            link: shortUrl._id,
+            date: {$gte: startDate}
+        }).lean()).map(click => ({
+            time: click.date,
+            country: click.metadata?.country,
+            isMobile: click.metadata?.isMobile,
+            referrerDomain: click.metadata?.referrerDomain,
+            browser: click.metadata?.browser,
+            os: click.metadata?.os
+        }));
 
         // Calculate analytics
         const analytics = {

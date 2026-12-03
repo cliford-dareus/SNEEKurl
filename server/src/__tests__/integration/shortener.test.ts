@@ -169,12 +169,11 @@ describe('Shortener controller (integration)', () => {
     });
 
     it('requires password when link is protected', async () => {
-      const hash = await bcrypt.hash('secret', 10);
       await Short.create({
         longUrl: 'https://example.com/protected',
         short: 'protlink',
         user: user._id,
-        password: hash,
+        password: 'secret',
       });
       const req = createMockReq({
         params: { short: 'protlink' },
@@ -187,12 +186,11 @@ describe('Shortener controller (integration)', () => {
     });
 
     it('redirects when correct password is provided', async () => {
-      const hash = await bcrypt.hash('secret', 10);
       await Short.create({
         longUrl: 'https://example.com/protected',
         short: 'protlink2',
         user: user._id,
-        password: hash,
+        password: 'secret',
       });
       const req = createMockReq({
         params: { short: 'protlink2' },
@@ -206,12 +204,11 @@ describe('Shortener controller (integration)', () => {
     });
 
     it('rejects incorrect password', async () => {
-      const hash = await bcrypt.hash('secret', 10);
       await Short.create({
         longUrl: 'https://example.com/protected',
         short: 'protlink3',
         user: user._id,
-        password: hash,
+        password: 'secret',
       });
       const req = createMockReq({
         params: { short: 'protlink3' },
@@ -221,7 +218,7 @@ describe('Shortener controller (integration)', () => {
       const res = createMockRes();
       await visitUrl(req as any, res as any);
       expect(res.statusCode).toBe(StatusCodes.FORBIDDEN);
-      expect(res.body.message).toMatch(/incorrect password/i);
+      expect(res.body).toMatch(/incorrect password/i);
     });
   });
 

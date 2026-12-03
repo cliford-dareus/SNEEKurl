@@ -66,6 +66,13 @@ const create = async (req: any, res: Response) => {
 
     if (!longUrl) return res.status(StatusCodes.BAD_REQUEST).json({ message: "Enter a long URL" });
 
+    try {
+      const parsedUrl = new URL(longUrl);
+      if (!["http:", "https:"].includes(parsedUrl.protocol)) throw new Error("Unsupported URL protocol");
+    } catch {
+      return res.status(StatusCodes.BAD_REQUEST).json({ message: "Enter a valid URL" });
+    }
+
     const finalLongUrl = appendUtm(longUrl, utm);
 
     if (req.userType === "authenticated") {
