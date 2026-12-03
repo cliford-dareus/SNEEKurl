@@ -13,6 +13,16 @@ interface IShort extends Document {
   totalClicks: number;
   lastClick: Date;
   expired_in: Date | undefined;
+  maxClicks?: number;
+  tags: string[];
+  campaign?: string;
+  utm: {
+    source?: string;
+    medium?: string;
+    campaign?: string;
+    term?: string;
+    content?: string;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -30,6 +40,16 @@ const ShortSchema = new mongoose.Schema<IShort>(
     guest: { type: String },
     password: { type: String },
     expired_in: { type: Date },
+    maxClicks: { type: Number },
+    tags: [{ type: String }],
+    campaign: { type: String },
+    utm: {
+      source: { type: String },
+      medium: { type: String },
+      campaign: { type: String },
+      term: { type: String },
+      content: { type: String },
+    },
     totalClicks: { type: Number, default: 0 },
     lastClick: { type: Date },
   },
@@ -43,14 +63,16 @@ ShortSchema.index({ short: 1 }, { unique: true });
 ShortSchema.index({ user: 1 });
 ShortSchema.index({ guest: 1 });
 ShortSchema.index({ expired_in: 1 });
+ShortSchema.index({ user: 1, totalClicks: -1 });
+ShortSchema.index({ user: 1, longUrl: 1 });
+ShortSchema.index({ tags: 1 });
+ShortSchema.index({ campaign: 1 });
 
 ShortSchema.pre("save", async function (next) {
-  // Generate short code only if not provided
   if (!this.short) {
     this.short = nanoid(8);
   }
 
-  // Hash password if modified
   if (this.isModified("password") && this.password) {
     const salt = await bcrypt.genSalt(10);
     this.password = await bcrypt.hash(this.password, salt);

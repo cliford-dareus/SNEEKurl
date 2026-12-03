@@ -9,405 +9,367 @@ import Page from "../models/page";
 import Click from "../models/clicks";
 import stripe from "../config/stripe";
 
+const appendUtm = (longUrl: string, utm?: any): string => {
+  if (!utm || Object.keys(utm).length === 0) return longUrl;
+  try {
+    const url = new URL(longUrl);
+    if (utm.source) url.searchParams.set("utm_source", utm.source);
+    if (utm.medium) url.searchParams.set("utm_medium", utm.medium);
+    if (utm.campaign) url.searchParams.set("utm_campaign", utm.campaign);
+    if (utm.term) url.searchParams.set("utm_term", utm.term);
+    if (utm.content) url.searchParams.set("utm_content", utm.content);
+    return url.toString();
+  } catch {
+    return longUrl;
+  }
+};
+
 const create = async (req: any, res: Response) => {
-    try {
-        const { longUrl, backhalf, password } = req.body;
+  try {
+    const { longUrl, backhalf, password, expired_in, maxClicks, tags, campaign, utm } = req.body;
 
-        if (!longUrl) {
-            return res.status(StatusCodes.BAD_REQUEST).json({
-                message: "Enter a long URL"
-            });
-        }
-
-        let short;
-
-        if (req.userType === "authenticated") {
-            const user = req.user;
-            const isUrlExist = await Short.findOne({ longUrl, user: user._id });
-
-            if (isUrlExist) {
-                return res.status(StatusCodes.BAD_REQUEST).json({
-                    short: isUrlExist,
-                    message: "URL already exists"
-                });
-            }
-
-            const createData: any = { longUrl, user: user._id };
-            if (backhalf) createData.short = backhalf;
-            if (password) createData.password = password;
-
-            short = await Short.create(createData);
-
-            return res.status(StatusCodes.OK).json({
-                short,
-                limits: req.linkLimits || null
-            });
-
-        } else if (req.userType === "guest") {
-            const guest = req.guest;
-
-            const guestUrls = await Short.countDocuments({ guest: guest.client_id });
-            if (guestUrls >= 5) {
-                return res.status(StatusCodes.PAYMENT_REQUIRED).json({
-                    message: "Guest limit reached. Please sign up for more links.",
-                    current: guestUrls,
-                    limit: 5,
-                    upgradeRequired: true
-                });
-            }
-
-            const createData: any = {
-                longUrl,
-                expired_in: new Date(Date.now() + 30 * 60 * 1000),
-                guest: guest.client_id,
-            };
-            if (backhalf) createData.short = backhalf;
-            if (password) createData.password = password;
-
-            short = await Short.create(createData);
-
-            return res.status(StatusCodes.OK).json({
-                short,
-                limits: {
-                    current: guestUrls + 1,
-                    limit: 5,
-                    remaining: 4 - guestUrls
-                }
-            });
-        }
-
-        return res.status(StatusCodes.BAD_REQUEST).json({
-            message: "Invalid user type"
-        });
-
-    } catch (error) {
-        console.error("Link creation error:", error);
-        return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
-            message: "Internal Server Error"
-        });
+    if (!longUrl) {
+      return res.status(StatusCodes.BAD_REQUEST).json({ message: "Enter a long URL" });
     }
+
+    const finalLongUrl = appendUtm(longUrl, utm);
+
+    if (req.userType === "authenticated") {
+      const user = req.user;
+      const isUrlExist = await Short.findOne({ longUrl: finalLongUrl, user: user._id });
+      if (isUrlExist) {
+        return res.status(StatusCodes.BAD_REQUEST).json({ short: isUrlExist, message: "URL already exists" });
+      }
+
+      const createData: any = {
+        longUrl: finalLongUrl,
+        user: user._id,
+        tags: tags || [],
+        campaign,
+        utm: utm || {},
+      };
+      if (backhalf) createData.short = backhalf;
+      if (password) createData.password = password;
+      if (expired_in) createData.expired_in = new Date(expired_in);
+      if (maxClicks) createData.maxClicks = maxClicks;
+
+      const short = await Short.create(createData);
+      return res.status(StatusCodes.OK).json({ short, limits: req.linkLimits || null });
+    } else if (req.userType === "guest") {
+      const guest = req.guest;
+      const guestUrls = await Short.countDocuments({ guest: guest.client_id });
+      if (guestUrls >= 5) {
+        return res.status(StatusCodes.PAYMENT_REQUIRED).json({
+          message: "Guest limit reached. Please sign up for more links.",
+          current: guestUrls,
+          limit: 5,
+          upgradeRequired: true,
+        });
+      }
+
+      const createData: any = {
+        longUrl: finalLongUrl,
+        expired_in: expired_in ? new Date(expired_in) : new Date(Date.now() + 30 * 60 * 1000),
+        guest: guest.client_id,
+        tags: tags || [],
+        campaign,
+        utm: utm || {},
+      };
+      if (backhalf) createData.short = backhalf;
+      if (password) createData.password = password;
+      if (maxClicks) createData.maxClicks = maxClicks;
+
+      const short = await Short.create(createData);
+      return res.status(StatusCodes.OK).json({
+        short,
+        limits: { current: guestUrls + 1, limit: 5, remaining: 4 - guestUrls },
+      });
+    }
+
+    return res.status(StatusCodes.BAD_REQUEST).json({ message: "Invalid user type" });
+  } catch (error) {
+    console.error("Link creation error:", error);
+    return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({ message: "Internal Server Error" });
+  }
+};
+
+const bulkCreate = async (req: any, res: Response) => {
+  try {
+    const { urls } = req.body;
+    if (!Array.isArray(urls) || urls.length === 0) {
+      return res.status(StatusCodes.BAD_REQUEST).json({ message: "Provide an array of URLs" });
+    }
+    if (urls.length > 100) {
+      return res.status(StatusCodes.BAD_REQUEST).json({ message: "Maximum 100 links per bulk request" });
+    }
+
+    const results: any[] = [];
+    const errors: any[] = [];
+
+    for (const item of urls) {
+      try {
+        const mockReq = { ...req, body: item };
+        // Simplified creation logic reused conceptually; in practice call create internals or duplicate
+        const { longUrl, backhalf, password, expired_in, maxClicks, tags, campaign, utm } = item;
+        if (!longUrl) {
+          errors.push({ item, error: "Missing longUrl" });
+          continue;
+        }
+        const finalLongUrl = appendUtm(longUrl, utm);
+
+        let shortDoc;
+        if (req.userType === "authenticated") {
+          const createData: any = {
+            longUrl: finalLongUrl,
+            user: req.user._id,
+            tags: tags || [],
+            campaign,
+            utm: utm || {},
+          };
+          if (backhalf) createData.short = backhalf;
+          if (password) createData.password = password;
+          if (expired_in) createData.expired_in = new Date(expired_in);
+          if (maxClicks) createData.maxClicks = maxClicks;
+          shortDoc = await Short.create(createData);
+        } else {
+          // Guest handling similar
+          const guestUrls = await Short.countDocuments({ guest: req.guest.client_id });
+          if (guestUrls >= 5) {
+            errors.push({ item, error: "Guest limit reached" });
+            continue;
+          }
+          const createData: any = {
+            longUrl: finalLongUrl,
+            expired_in: expired_in ? new Date(expired_in) : new Date(Date.now() + 30 * 60 * 1000),
+            guest: req.guest.client_id,
+            tags: tags || [],
+            campaign,
+            utm: utm || {},
+          };
+          if (backhalf) createData.short = backhalf;
+          if (password) createData.password = password;
+          if (maxClicks) createData.maxClicks = maxClicks;
+          shortDoc = await Short.create(createData);
+        }
+        results.push(shortDoc);
+      } catch (err: any) {
+        errors.push({ item, error: err.message });
+      }
+    }
+
+    res.status(StatusCodes.OK).json({ created: results.length, results, errors });
+  } catch (error) {
+    console.error("Bulk create error:", error);
+    res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({ message: "Bulk create failed" });
+  }
 };
 
 const getUrl = async (req: any, res: Response) => {
-    const short = req.params.short;
-    const url = await Short.findOne({ short }).select("-password");
-
-    if (!url) {
-        return res
-            .status(StatusCodes.BAD_REQUEST)
-            .json({ message: "Link does not exist" });
-    }
-
-    res.status(StatusCodes.OK).json({ short: url, message: "Link found" });
+  const short = req.params.short;
+  const url = await Short.findOne({ short }).select("-password");
+  if (!url) return res.status(StatusCodes.BAD_REQUEST).json({ message: "Link does not exist" });
+  res.status(StatusCodes.OK).json({ short: url, message: "Link found" });
 };
 
 const getUrls = async (req: any, res: Response) => {
-    const { page, skip, sort, clicks, limit, search } = req.query;
+  const { page, skip, sort, clicks, limit, search, tag, campaign } = req.query;
 
-    if (req.userType === "guest") {
-        const guest = req.guest;
-        const urls = await Short.find({ guest: guest.client_id }).select("-password");
-        return res.status(StatusCodes.OK).json({ urls });
-    }
+  if (req.userType === "guest") {
+    const guest = req.guest;
+    const urls = await Short.find({ guest: guest.client_id }).select("-password");
+    return res.status(StatusCodes.OK).json({ urls });
+  }
 
-    const user = await User.findOne({ _id: req.user._id });
+  const user = await User.findOne({ _id: req.user._id });
+  if (!user) return res.status(StatusCodes.BAD_REQUEST).json({ message: "Something went wrong ... " });
 
-    if (!user) {
-        return res
-            .status(StatusCodes.BAD_REQUEST)
-            .json({ message: "Something went wrong ... " });
-    }
+  const filter: any = { user: user._id };
+  if (search) filter.longUrl = { $regex: search, $options: "i" };
+  if (tag) filter.tags = tag;
+  if (campaign) filter.campaign = campaign;
 
-    const clickOptions = {
-        most_click: "desc",
-        less_click: "asc",
-    };
-    // @ts-ignore
-    const clickOption = clicks ? clickOptions[clicks] : "";
-
-    try {
-        if (search) {
-            const regex_search = { $regex: search, $options: "i" };
-            const urls = await Short.find({
-                user: user._id,
-                longUrl: regex_search,
-            }).select("-password");
-            return res.status(StatusCodes.OK).json({ urls });
-        }
-
-        const urls = await Short.find({ user: user._id })
-            .select("-password")
-            .limit(Number(limit) || 50)
-            .sort({
-                createdAt: sort || -1,
-                totalClicks: clickOption || -1,
-            })
-            .exec();
-
-        res.status(StatusCodes.OK).json({ urls });
-    } catch (error) {
-        res.status(StatusCodes.BAD_REQUEST)
-            .json({ message: "Something went wrong!" });
-    }
+  try {
+    const urls = await Short.find(filter)
+      .select("-password")
+      .limit(Number(limit) || 50)
+      .sort({ createdAt: sort || -1, totalClicks: clicks === "most_click" ? -1 : 1 })
+      .exec();
+    res.status(StatusCodes.OK).json({ urls });
+  } catch (error) {
+    res.status(StatusCodes.BAD_REQUEST).json({ message: "Something went wrong!" });
+  }
 };
 
 const editUrl = async (req: Request, res: Response) => {
-    const { id, longUrl, short: newShort, isShareable, password } = req.body;
+  const { id, longUrl, short: newShort, isShareable, password, expired_in, maxClicks, tags, campaign, utm } = req.body;
 
-    const url = await Short.findById(id);
-    if (!url) {
-        return res
-            .status(StatusCodes.BAD_REQUEST)
-            .json({ message: "Link does not exist" });
-    }
+  const url = await Short.findById(id);
+  if (!url) return res.status(StatusCodes.BAD_REQUEST).json({ message: "Link does not exist" });
 
-    const update: any = { $set: {} };
-    if (longUrl !== undefined) update.$set.longUrl = longUrl;
-    if (newShort !== undefined) update.$set.short = newShort;
-    if (isShareable !== undefined) update.$set.isShareable = isShareable;
+  const update: any = { $set: {} };
+  if (longUrl !== undefined) update.$set.longUrl = appendUtm(longUrl, utm || url.utm);
+  if (newShort !== undefined) update.$set.short = newShort;
+  if (isShareable !== undefined) update.$set.isShareable = isShareable;
+  if (expired_in !== undefined) update.$set.expired_in = expired_in ? new Date(expired_in) : null;
+  if (maxClicks !== undefined) update.$set.maxClicks = maxClicks;
+  if (tags !== undefined) update.$set.tags = tags;
+  if (campaign !== undefined) update.$set.campaign = campaign;
+  if (utm !== undefined) update.$set.utm = utm;
 
-    if (password === null || password === "") {
-        update.$unset = { password: "" };
-    } else if (password) {
-        const salt = await bcrypt.genSalt(10);
-        update.$set.password = await bcrypt.hash(password, salt);
-    }
+  if (password === null || password === "") {
+    update.$unset = { password: "" };
+  } else if (password) {
+    const salt = await bcrypt.genSalt(10);
+    update.$set.password = await bcrypt.hash(password, salt);
+  }
 
-    try {
-        await Short.findByIdAndUpdate(id, update);
-        const message = password ? "Link updated" : "Link updated";
-        res.status(StatusCodes.OK).json({ message });
-    } catch (err) {
-        res
-            .status(StatusCodes.BAD_REQUEST)
-            .json({ message: "Link could not be updated" });
-    }
+  try {
+    await Short.findByIdAndUpdate(id, update);
+    res.status(StatusCodes.OK).json({ message: "Link updated" });
+  } catch (err) {
+    res.status(StatusCodes.BAD_REQUEST).json({ message: "Link could not be updated" });
+  }
 };
 
 const visitUrl = async (req: Request, res: Response) => {
-    const shortUrl = req.params.short;
-    const providedPassword = req.query.password as string | undefined;
+  const shortUrl = req.params.short;
+  const providedPassword = req.query.password as string | undefined;
 
-    const url = await Short.findOne({ short: shortUrl });
+  const url = await Short.findOne({ short: shortUrl });
+  if (!url) return res.sendStatus(StatusCodes.BAD_REQUEST);
 
-    if (!url) {
-        return res.sendStatus(StatusCodes.BAD_REQUEST);
-    }
+  // Expiration check
+  if (url.expired_in && new Date() > url.expired_in) {
+    return res.status(StatusCodes.GONE).send("This link has expired");
+  }
 
-    // Check password if set
-    if (url.password) {
-        if (!providedPassword) {
-            return res.status(StatusCodes.FORBIDDEN).send("Link is protected by password");
-        }
-        const isCorrect = await bcrypt.compare(providedPassword, url.password);
-        if (!isCorrect) {
-            return res.status(StatusCodes.FORBIDDEN).send("Incorrect password");
-        }
-    }
+  // Click cap check
+  if (url.maxClicks && url.totalClicks >= url.maxClicks) {
+    return res.status(StatusCodes.GONE).send("This link has reached its click limit");
+  }
 
-    // Metadata collection for Click record only
-    const userAgent = req.headers["user-agent"] || "";
-    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(userAgent);
+  if (url.password) {
+    if (!providedPassword) return res.status(StatusCodes.FORBIDDEN).send("Link is protected by password");
+    const isCorrect = await bcrypt.compare(providedPassword, url.password);
+    if (!isCorrect) return res.status(StatusCodes.FORBIDDEN).send("Incorrect password");
+  }
 
-    const ipAddress = (req.headers["x-forwarded-for"] as string)?.split(',')[0]?.trim() ||
-                     req.headers["x-real-ip"] as string ||
-                     req.socket.remoteAddress ||
-                     req.connection.remoteAddress ||
-                     "unknown";
+  const userAgent = req.headers["user-agent"] || "";
+  const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(userAgent);
+  const ipAddress = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.headers["x-real-ip"] as string || req.socket.remoteAddress || "unknown";
+  const geo = geoip.lookup(ipAddress);
+  let referrer = req.headers.referer || "";
+  let referrerDomain = "Direct";
+  if (referrer) {
+    try { referrerDomain = new URL(referrer).hostname; } catch { referrerDomain = "Unknown"; }
+  }
 
-    const geo = geoip.lookup(ipAddress);
+  const clickMetadata = {
+    country: geo?.country || "Unknown",
+    isMobile,
+    referrerDomain,
+    browser: extractBrowser(userAgent),
+    os: extractOS(userAgent),
+  };
 
-    let referrer = req.headers.referer || "";
-    let referrerDomain = "Direct";
-    if (referrer) {
-        try {
-            const parsed = new URL(referrer);
-            referrerDomain = parsed.hostname;
-        } catch {
-            referrerDomain = "Unknown";
-        }
-    }
-
-    const clickMetadata = {
-        country: geo?.country || "Unknown",
-        isMobile,
-        referrerDomain,
-        browser: extractBrowser(userAgent),
-        os: extractOS(userAgent),
-    };
-
-    try {
-        await Promise.all([
-            Short.updateOne(
-                { _id: url._id },
-                {
-                    $inc: { totalClicks: 1 },
-                    $set: { lastClick: new Date() }
-                }
-            ),
-            Click.create({
-                user: url.user,
-                guest: url.guest,
-                link: url._id,
-                date: new Date(),
-                metadata: clickMetadata
-            })
-        ]);
-
-        return res.redirect(url.longUrl);
-    } catch (error) {
-        console.error("Visit tracking error:", error);
-        return res.redirect(url.longUrl);
-    }
+  try {
+    await Promise.all([
+      Short.updateOne({ _id: url._id }, { $inc: { totalClicks: 1 }, $set: { lastClick: new Date() } }),
+      Click.create({
+        user: url.user,
+        guest: url.guest,
+        link: url._id,
+        date: new Date(),
+        metadata: clickMetadata,
+      }),
+    ]);
+    return res.redirect(url.longUrl);
+  } catch (error) {
+    console.error("Visit tracking error:", error);
+    return res.redirect(url.longUrl);
+  }
 };
 
 const deleteUrl = async (req: any, res: Response) => {
-    const user = req.user;
-    const { short } = req.params;
-
-    const url = await Short.findOne({ short });
-    if (!url) {
-        return res
-            .status(StatusCodes.BAD_REQUEST)
-            .json({ message: "Link does not exist" });
-    }
-
-    const isUser = await User.findOne({ _id: user?._id });
-    if (!isUser) {
-        return res
-            .status(StatusCodes.BAD_REQUEST)
-            .json({ message: "User does not exist" });
-    }
-
-    if (url.user?.toString() !== isUser._id.toString()) {
-        return res
-            .status(StatusCodes.FORBIDDEN)
-            .json({ message: "You don't have permission to delete this link" });
-    }
-
-    try {
-        const deletedShort = await Short.findOneAndDelete({ short });
-
-        if (!deletedShort) {
-            return res
-                .status(StatusCodes.BAD_REQUEST)
-                .json({ message: "Link could not be deleted" });
-        }
-
-        await Page.updateMany(
-            { user: isUser._id },
-            { $pull: { links: { short: deletedShort._id } } }
-        );
-
-        await Click.deleteMany({ link: deletedShort._id });
-
-        res.status(StatusCodes.OK).json({ message: "Short deleted!" });
-    } catch (err) {
-        console.error("Delete URL error:", err);
-        res
-            .status(StatusCodes.BAD_REQUEST)
-            .json({ message: "Something went wrong!" });
-    }
+  const user = req.user;
+  const { short } = req.params;
+  const url = await Short.findOne({ short });
+  if (!url) return res.status(StatusCodes.BAD_REQUEST).json({ message: "Link does not exist" });
+  const isUser = await User.findOne({ _id: user?._id });
+  if (!isUser) return res.status(StatusCodes.BAD_REQUEST).json({ message: "User does not exist" });
+  if (url.user?.toString() !== isUser._id.toString()) {
+    return res.status(StatusCodes.FORBIDDEN).json({ message: "You don't have permission to delete this link" });
+  }
+  try {
+    const deletedShort = await Short.findOneAndDelete({ short });
+    if (!deletedShort) return res.status(StatusCodes.BAD_REQUEST).json({ message: "Link could not be deleted" });
+    await Page.updateMany({ user: isUser._id }, { $pull: { links: { short: deletedShort._id } } });
+    await Click.deleteMany({ link: deletedShort._id });
+    res.status(StatusCodes.OK).json({ message: "Short deleted!" });
+  } catch (err) {
+    console.error("Delete URL error:", err);
+    res.status(StatusCodes.BAD_REQUEST).json({ message: "Something went wrong!" });
+  }
 };
 
 const getClicks = async (req: any, res: Response) => {
-    const user = req.user;
-
-    try {
-        const clicks = await Click.find({ user: user._id });
-        return res.status(StatusCodes.OK).json({ clicks });
-    } catch (err) {
-        res
-            .status(StatusCodes.BAD_REQUEST)
-            .json({ message: "Something went wrong!" });
-    }
+  try {
+    const clicks = await Click.find({ user: req.user._id });
+    return res.status(StatusCodes.OK).json({ clicks });
+  } catch (err) {
+    res.status(StatusCodes.BAD_REQUEST).json({ message: "Something went wrong!" });
+  }
 };
 
 const getUserLimits = async (req: any, res: Response) => {
-    try {
-        const user = req.user;
-
-        if (!user) {
-            return res.status(StatusCodes.UNAUTHORIZED).json({
-                message: "User not authenticated"
-            });
+  try {
+    const user = req.user;
+    if (!user) return res.status(StatusCodes.UNAUTHORIZED).json({ message: "User not authenticated" });
+    const linkCount = await Short.countDocuments({ user: user._id });
+    let maxLinks = user.max_link || 5;
+    let planName = "Free";
+    let subscriptionStatus = "inactive";
+    if (user.stripe_account_id) {
+      try {
+        const subscriptions = await stripe.subscriptions.list({ customer: user.stripe_account_id, status: "active", limit: 1 });
+        if (subscriptions.data.length > 0) {
+          const subscription = subscriptions.data[0];
+          subscriptionStatus = subscription.status;
+          const priceAmount = subscription.items.data[0]?.price?.unit_amount || 0;
+          const priceInDollars = priceAmount / 100;
+          if (priceInDollars === 10) { maxLinks = 100; planName = "Pro"; }
+          else if (priceInDollars === 20) { maxLinks = 1000; planName = "Premium"; }
+          if (user.max_link !== maxLinks) await User.findByIdAndUpdate(user._id, { max_link: maxLinks });
         }
-
-        const linkCount = await Short.countDocuments({ user: user._id });
-
-        let maxLinks = user.max_link || 5;
-        let planName = "Free";
-        let subscriptionStatus = "inactive";
-
-        if (user.stripe_account_id) {
-            try {
-                const subscriptions = await stripe.subscriptions.list({
-                    customer: user.stripe_account_id,
-                    status: "active",
-                    limit: 1,
-                });
-
-                if (subscriptions.data.length > 0) {
-                    const subscription = subscriptions.data[0];
-                    subscriptionStatus = subscription.status;
-
-                    const priceAmount = subscription.items.data[0]?.price?.unit_amount || 0;
-                    const priceInDollars = priceAmount / 100;
-
-                    if (priceInDollars === 10) {
-                        maxLinks = 100;
-                        planName = "Pro";
-                    } else if (priceInDollars === 20) {
-                        maxLinks = 1000;
-                        planName = "Premium";
-                    }
-
-                    if (user.max_link !== maxLinks) {
-                        await User.findByIdAndUpdate(user._id, { max_link: maxLinks });
-                    }
-                }
-            } catch (stripeError) {
-                console.error("Stripe error in getUserLimits:", stripeError);
-            }
-        }
-
-        res.status(StatusCodes.OK).json({
-            limits: {
-                links: {
-                    current: linkCount,
-                    limit: maxLinks,
-                    remaining: Math.max(0, maxLinks - linkCount)
-                }
-            },
-            plan: {
-                name: planName,
-                subscriptionStatus
-            }
-        });
-
-    } catch (error) {
-        res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
-            message: "Failed to get user limits"
-        });
+      } catch (stripeError) {
+        console.error("Stripe error in getUserLimits:", stripeError);
+      }
     }
+    res.status(StatusCodes.OK).json({
+      limits: { links: { current: linkCount, limit: maxLinks, remaining: Math.max(0, maxLinks - linkCount) } },
+      plan: { name: planName, subscriptionStatus },
+    });
+  } catch (error) {
+    res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({ message: "Failed to get user limits" });
+  }
 };
 
-export { create, getUrls, editUrl, visitUrl, getUrl, deleteUrl, getClicks, getUserLimits };
+export { create, bulkCreate, getUrls, editUrl, visitUrl, getUrl, deleteUrl, getClicks, getUserLimits };
 
 const extractBrowser = (userAgent: string): string => {
-    if (userAgent.includes('Chrome')) return 'Chrome';
-    if (userAgent.includes('Firefox')) return 'Firefox';
-    if (userAgent.includes('Safari') && !userAgent.includes('Chrome')) return 'Safari';
-    if (userAgent.includes('Edge')) return 'Edge';
-    if (userAgent.includes('Opera')) return 'Opera';
-    return 'Other';
+  if (userAgent.includes("Chrome")) return "Chrome";
+  if (userAgent.includes("Firefox")) return "Firefox";
+  if (userAgent.includes("Safari") && !userAgent.includes("Chrome")) return "Safari";
+  if (userAgent.includes("Edge")) return "Edge";
+  if (userAgent.includes("Opera")) return "Opera";
+  return "Other";
 };
 
 const extractOS = (userAgent: string): string => {
-    if (userAgent.includes('Windows')) return 'Windows';
-    if (userAgent.includes('Mac OS')) return 'macOS';
-    if (userAgent.includes('Linux')) return 'Linux';
-    if (userAgent.includes('Android')) return 'Android';
-    if (userAgent.includes('iOS')) return 'iOS';
-    return 'Other';
+  if (userAgent.includes("Windows")) return "Windows";
+  if (userAgent.includes("Mac OS")) return "macOS";
+  if (userAgent.includes("Linux")) return "Linux";
+  if (userAgent.includes("Android")) return "Android";
+  if (userAgent.includes("iOS")) return "iOS";
+  return "Other";
 };
