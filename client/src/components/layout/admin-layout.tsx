@@ -97,6 +97,7 @@ const AdminLayout = () => {
                         {link.children?.map((sub_link, i) => (
                           <li key={i}>
                             <NavLink
+                              end={sub_link.slug === "/setting"}
                               className={({ isActive }) =>
                                 classNames(
                                   "flex items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm transition-colors",

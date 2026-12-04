@@ -1,26 +1,17 @@
-import React, { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Controller, SubmitHandler, useForm } from "react-hook-form";
+import { LuCamera, LuSave } from "react-icons/lu";
+import { toast } from "react-toastify";
 import { useAppSelector } from "../app/hook";
 import { useRetrieveSubscriptionQuery } from "../app/services/stripe";
-import { Controller, SubmitHandler, useForm } from "react-hook-form";
+import { useUpdateUserDetailsMutation } from "../app/services/user";
+import { useGetUserAnalyticsQuery } from "../app/services/urlapi";
+import { selectCurrentUser } from "../features/auth/authslice";
 import Input from "./ui/Input";
 import { Button } from "./ui/button";
 import ChangePasswordSection from "./modals/change-password-section";
 import ChangeProfileImageModal from "./modals/change-profile-image-modal";
-import { useUpdateUserDetailsMutation } from "../app/services/user";
-import { selectCurrentUser } from "../features/auth/authslice";
-import {
-  LuUser,
-  LuMail,
-  LuShield,
-  LuCamera,
-  LuTrash2,
-  LuSave,
-  LuCalendar,
-  LuCrown,
-} from "react-icons/lu";
-import { toast } from "react-toastify";
 import DeleteAccountModal from "./modals/delete-account-modal";
-import { useGetUserAnalyticsQuery } from "../app/services/urlapi";
 
 export type Profile = {
   username: string;
@@ -31,120 +22,150 @@ export type Profile = {
 
 const Profile = () => {
   const user = useAppSelector(selectCurrentUser);
+  const username = user.user.username || "Guest";
+  const email = user.user.email || "";
+
   const { data } = useRetrieveSubscriptionQuery(
-    { username: user.user.username },
+    { username },
     { skip: !user.user.username }
   );
   const plan = data?.subscription?.data[0]?.plan.metadata.name ?? "free";
   const { data: userAnalytics } = useGetUserAnalyticsQuery("30d");
+
   const [editProfileActive, setEditProfileActive] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [updateUserDetails, { isLoading }] = useUpdateUserDetailsMutation();
 
-  const totalClicks = useMemo(() => {
-    return userAnalytics?.analytics?.overview?.totalClicks || 0;
-  }, [userAnalytics]);
+  const totalLinks = userAnalytics?.analytics?.overview?.totalLinks || 0;
+  const totalClicks = useMemo(
+    () => userAnalytics?.analytics?.overview?.totalClicks || 0,
+    [userAnalytics]
+  );
+
+  const initials = useMemo(() => {
+    const parts = username.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return "SN";
+    return parts
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase())
+      .join("");
+  }, [username]);
 
   const {
-    register,
     handleSubmit,
     setValue,
+    reset,
     control,
     formState: { errors, isDirty },
   } = useForm<Profile>({
     defaultValues: {
-      username: user.user.username,
-      email: user.user.email,
+      username,
+      email,
       oldpassword: "",
       newpassword: "",
     },
   });
 
-  const handleChangeprofiledetails: SubmitHandler<Profile> = async (
+  useEffect(() => {
+    reset({
+      username,
+      email,
+      oldpassword: "",
+      newpassword: "",
+    });
+  }, [username, email, reset]);
+
+  const handleCancelEdit = () => {
+    reset({
+      username,
+      email,
+      oldpassword: "",
+      newpassword: "",
+    });
+    setIsEditing(false);
+  };
+
+  const handleChangeProfileDetails: SubmitHandler<Profile> = async (
     dataform: Profile
   ) => {
     try {
       await updateUserDetails({
         username: dataform.username,
         email: dataform.email,
-        oldpassword: dataform.oldpassword,
-        newpassword: dataform.newpassword,
+        oldpassword: dataform.oldpassword || undefined,
+        newpassword: dataform.newpassword || undefined,
       }).unwrap();
 
-      toast.success("Profile updated successfully!");
+      toast.success("Profile updated");
       setIsEditing(false);
     } catch (err: any) {
       toast.error(err?.data?.message || "Failed to update profile");
     }
   };
 
+  const planLabel = `${plan.charAt(0).toUpperCase()}${plan.slice(1)} plan`;
+
   return (
     <>
-      <div className="mx-auto max-w-3xl space-y-6 pb-8">
-        {/* Profile Header */}
-        <div className="rounded-xl border border-border bg-card p-6">
-          <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+      <div className="space-y-6">
+        {/* Account Overview */}
+        <div className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-5 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-4">
             <div className="relative shrink-0">
-              <div className="size-20 overflow-hidden rounded-full border-2 border-border bg-muted">
-                <img
-                  src={`https://utfs.io/f/ffcca2f3-d293-4543-824a-aa752d3fd536_th.jpg`}
-                  alt="Profile"
-                  className="size-full object-cover"
-                />
+              <div className="flex size-16 items-center justify-center rounded-full border border-border bg-muted text-lg font-semibold text-foreground">
+                {initials}
               </div>
               <button
                 type="button"
                 onClick={() => setEditProfileActive(true)}
-                className="absolute -bottom-0.5 -right-0.5 flex size-7 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground"
-                aria-label="Change photo"
+                className="absolute -bottom-0.5 -right-0.5 flex size-6 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground"
+                aria-label="Update profile photo"
               >
-                <LuCamera size={13} />
+                <LuCamera size={12} />
               </button>
             </div>
 
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-semibold tracking-tight text-foreground">
-                  {user.user.username}
-                </h1>
-                <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-                  <LuCrown size={12} />
-                  {plan?.charAt(0).toUpperCase() + plan?.slice(1) || "Free"}
-                </span>
-              </div>
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                {user.user.email}
-              </p>
-              <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1">
-                  <LuCalendar size={12} />
-                  Member since {new Date().getFullYear()}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <LuShield size={12} />
-                  {user.user.isVerified ? "Verified" : "Unverified"}
-                </span>
+            <div className="min-w-0">
+              <h2 className="truncate text-base font-semibold text-foreground">
+                {username}
+              </h2>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                {email && <span className="truncate">{email}</span>}
+                {email && <span aria-hidden="true">·</span>}
+                <span>{planLabel}</span>
+                <span aria-hidden="true">·</span>
+                <span>{user.user.isVerified ? "Verified" : "Unverified"}</span>
               </div>
             </div>
           </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setEditProfileActive(true)}
+            className="w-fit shrink-0"
+          >
+            Change photo
+          </Button>
         </div>
 
-        {/* Stats */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-lg border border-border bg-card p-4">
+        {/* Account Metrics Strip */}
+        <div className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div className="p-4">
             <p className="text-xs text-muted-foreground">Links created</p>
-            <p className="mt-1 text-2xl font-semibold text-foreground">
-              {userAnalytics?.analytics?.overview?.totalLinks || 0}
+            <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
+              {totalLinks.toLocaleString()}
             </p>
           </div>
-          <div className="rounded-lg border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">Total clicks</p>
-            <p className="mt-1 text-2xl font-semibold text-foreground">
-              {totalClicks}
+          <div className="p-4">
+            <p className="text-xs text-muted-foreground">Clicks (30d)</p>
+            <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
+              {totalClicks.toLocaleString()}
             </p>
           </div>
-          <div className="rounded-lg border border-border bg-card p-4">
+          <div className="p-4">
             <p className="text-xs text-muted-foreground">Current plan</p>
             <p className="mt-1 text-2xl font-semibold capitalize text-foreground">
               {plan}
@@ -152,34 +173,39 @@ const Profile = () => {
           </div>
         </div>
 
-        {/* Profile Settings */}
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="flex items-center justify-between border-b border-border px-5 py-4">
+        {/* Profile Form */}
+        <section className="overflow-hidden rounded-xl border border-border bg-card">
+          <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-4">
             <div>
               <h2 className="text-sm font-semibold text-foreground">
-                Profile settings
+                Account details
               </h2>
               <p className="text-xs text-muted-foreground">
-                Manage your account information
+                Update your username, email address, and password.
               </p>
             </div>
-            <Button
-              variant={isEditing ? "outline" : "default"}
-              size="sm"
-              onClick={() => setIsEditing(!isEditing)}
-            >
-              {isEditing ? "Cancel" : "Edit profile"}
-            </Button>
+            {!isEditing && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsEditing(true)}
+              >
+                Edit
+              </Button>
+            )}
           </div>
 
           <form
-            onSubmit={handleSubmit(handleChangeprofiledetails)}
+            onSubmit={handleSubmit(handleChangeProfileDetails)}
             className="space-y-5 p-5"
           >
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                  <LuUser size={14} className="text-muted-foreground" />
+                <label
+                  htmlFor="profile-username"
+                  className="text-xs font-medium text-muted-foreground"
+                >
                   Username
                 </label>
                 <Controller
@@ -188,7 +214,8 @@ const Profile = () => {
                   render={({ field }) => (
                     <Input
                       {...field}
-                      placeholder="Enter your username"
+                      id="profile-username"
+                      placeholder="Enter username"
                       disabled={!isEditing}
                     />
                   )}
@@ -201,8 +228,10 @@ const Profile = () => {
               </div>
 
               <div className="space-y-1.5">
-                <label className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                  <LuMail size={14} className="text-muted-foreground" />
+                <label
+                  htmlFor="profile-email"
+                  className="text-xs font-medium text-muted-foreground"
+                >
                   Email
                 </label>
                 <Controller
@@ -211,7 +240,9 @@ const Profile = () => {
                   render={({ field }) => (
                     <Input
                       {...field}
-                      placeholder="Enter your email"
+                      id="profile-email"
+                      type="email"
+                      placeholder="name@example.com"
                       disabled={!isEditing}
                     />
                   )}
@@ -225,23 +256,19 @@ const Profile = () => {
             </div>
 
             {isEditing && (
-              <div className="rounded-lg border border-border bg-muted/30 p-4">
-                <div className="mb-3 flex items-center gap-2">
-                  <LuShield size={16} className="text-muted-foreground" />
-                  <h3 className="text-sm font-medium text-foreground">
-                    Change password
-                  </h3>
-                </div>
-                <ChangePasswordSection
-                  register={register}
-                  control={control}
-                  setvalue={setValue}
-                />
-              </div>
+              <ChangePasswordSection control={control} setvalue={setValue} />
             )}
 
             {isEditing && (
-              <div className="flex items-center gap-2 border-t border-border pt-4">
+              <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleCancelEdit}
+                >
+                  Cancel
+                </Button>
                 <Button
                   type="submit"
                   size="sm"
@@ -249,54 +276,33 @@ const Profile = () => {
                   className="gap-1.5"
                 >
                   <LuSave size={14} />
-                  {isLoading ? "Saving..." : "Save changes"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setIsEditing(false)}
-                >
-                  Cancel
+                  <span>{isLoading ? "Saving..." : "Save changes"}</span>
                 </Button>
               </div>
             )}
           </form>
-        </div>
+        </section>
 
         {/* Danger Zone */}
-        <div className="overflow-hidden rounded-xl border border-destructive/20 bg-card">
-          <div className="border-b border-destructive/10 bg-destructive/5 px-5 py-4">
-            <div className="flex items-center gap-2">
-              <LuTrash2 size={16} className="text-destructive" />
-              <div>
-                <h3 className="text-sm font-semibold text-destructive">
-                  Danger zone
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Irreversible actions
-                </p>
-              </div>
-            </div>
-          </div>
-          <div className="flex flex-col items-start justify-between gap-3 p-5 sm:flex-row sm:items-center">
-            <div>
-              <h4 className="text-sm font-medium text-foreground">
-                Delete account
-              </h4>
-              <p className="text-xs text-muted-foreground">
-                Permanently delete your account and all data
-              </p>
-            </div>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => setDeleteModalOpen(true)}
-            >
+        <section className="flex flex-col items-start justify-between gap-4 rounded-xl border border-border bg-card p-5 sm:flex-row sm:items-center">
+          <div>
+            <h3 className="text-sm font-semibold text-foreground">
               Delete account
-            </Button>
+            </h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Permanently remove your account, shortened links, and bio pages.
+            </p>
           </div>
-        </div>
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            onClick={() => setDeleteModalOpen(true)}
+            className="shrink-0"
+          >
+            Delete account
+          </Button>
+        </section>
       </div>
 
       <ChangeProfileImageModal

@@ -164,12 +164,12 @@ export const SIDEBAR_LINKS = [
         children: [
             {
                 name: 'Profile',
-                slug: 'setting',
+                slug: '/setting',
                 icon: MdPerson
             },
             {
                 name: 'Subscription',
-                slug: 'setting/subscription',
+                slug: '/setting/subscription',
                 icon: MdSubscriptions
             }
         ]
